@@ -130,6 +130,39 @@ describe("ContractMonitor", () => {
       const filters = monitor.buildEventFilters();
       expect(filters[0].topics).toBeUndefined();
     });
+
+    it("accepts eventFilter as an array of event names, matching contractIds' own array support", () => {
+      // contractIds has always been string[] — eventFilter being string-only
+      // was the one inconsistency left in this option set. Soroban's own
+      // EventFilter.topics is string[][], where each inner array is one
+      // full topic pattern and multiple entries are OR'd together, so a
+      // multi-name filter is just one entry per name, not one entry
+      // containing every name (that would require all of them on the same
+      // topic position at once, which no event has).
+      const monitor = new ContractMonitor("testnet");
+      monitor.watch({ contractIds: ["CABC"], eventFilter: ["transfer", "mint"] });
+      const filters = monitor.buildEventFilters();
+
+      expect(filters[0].topics).toHaveLength(2);
+      const names = filters[0].topics!.map(
+        (topic) => xdr.ScVal.fromXDR(topic[0], "base64").sym().toString()
+      );
+      expect(names).toEqual(["transfer", "mint"]);
+    });
+
+    it("still builds a single-entry topics filter for a single-element eventFilter array", () => {
+      const monitor = new ContractMonitor("testnet");
+      monitor.watch({ contractIds: ["CABC"], eventFilter: ["transfer"] });
+      const filters = monitor.buildEventFilters();
+      expect(filters[0].topics).toHaveLength(1);
+    });
+
+    it("treats an empty eventFilter array the same as not setting it at all", () => {
+      const monitor = new ContractMonitor("testnet");
+      monitor.watch({ contractIds: ["CABC"], eventFilter: [] });
+      const filters = monitor.buildEventFilters();
+      expect(filters[0].topics).toBeUndefined();
+    });
   });
 
   describe("normalizeRawEvent", () => {

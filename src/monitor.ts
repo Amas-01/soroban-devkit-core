@@ -5,8 +5,12 @@ import { EventDecoder } from "./decoder";
 export interface MonitorOptions {
   /** Contract IDs to watch. Empty means watch all. */
   contractIds?: string[];
-  /** Filter by event name — matches the first topic Symbol */
-  eventFilter?: string;
+  /**
+   * Filter by event name(s) — matches the first topic Symbol. A single
+   * name or an array of names, matching `contractIds`' own array support;
+   * multiple names are OR'd (an event matching any one of them passes).
+   */
+  eventFilter?: string | string[];
   /** Polling interval in milliseconds (default: 5000) */
   pollingIntervalMs?: number;
   /** Auto-decode XDR events (default: true) */
@@ -107,24 +111,36 @@ export class ContractMonitor {
    */
   buildEventFilters(): rpc.Api.EventFilter[] {
     const contractIds = this.options.contractIds;
-    const eventFilter = this.options.eventFilter;
+    const eventNames = this.normalizedEventFilter();
 
     // Either narrowing alone is enough to be worth sending. contractIds is
     // documented as "empty means watch all", so an eventFilter on its own
-    // means one event name across every contract — requiring contractIds
-    // here would silently discard it and return every event instead.
-    if (!contractIds?.length && !eventFilter) return [];
+    // means one (or more) event names across every contract — requiring
+    // contractIds here would silently discard it and return every event
+    // instead.
+    if (!contractIds?.length && eventNames.length === 0) return [];
 
     const filter: rpc.Api.EventFilter = { type: "contract" };
 
     if (contractIds?.length) {
       filter.contractIds = contractIds;
     }
-    if (eventFilter) {
-      filter.topics = [[xdr.ScVal.scvSymbol(eventFilter).toXDR("base64")]];
+    if (eventNames.length > 0) {
+      // EventFilter.topics is string[][]: each inner array is one complete
+      // topic pattern, and multiple entries are OR'd together — not one
+      // entry listing every name, which would require all of them on the
+      // same topic position of the same event at once, which no event has.
+      filter.topics = eventNames.map((name) => [xdr.ScVal.scvSymbol(name).toXDR("base64")]);
     }
 
     return [filter];
+  }
+
+  /** Normalizes `eventFilter` (a single name, an array, or unset) to an array. */
+  private normalizedEventFilter(): string[] {
+    const eventFilter = this.options.eventFilter;
+    if (!eventFilter) return [];
+    return Array.isArray(eventFilter) ? eventFilter : [eventFilter];
   }
 
   /**
