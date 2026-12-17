@@ -410,3 +410,144 @@ describe("BindingGenerator.buildBindings", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Issue #15 — struct interface generation
+// ---------------------------------------------------------------------------
+
+describe("BindingGenerator struct interface generation", () => {
+  const generator = new BindingGenerator({
+    contractId: "CB5YCY5CYLNO3PTH3OXQKKT6XFXTSNIOYSC5B65XE4ZZE6MVIWGD2LNH",
+    outputDir: "/tmp/does-not-matter",
+    network: "testnet",
+  });
+
+  function makeStruct(name: string, fields: { name: string; type: xdr.ScSpecTypeDef }[]): xdr.ScSpecUdtStructV0 {
+    return new xdr.ScSpecUdtStructV0({
+      doc: "",
+      lib: "",
+      name,
+      fields: fields.map(
+        (f) => new xdr.ScSpecUdtStructFieldV0({ doc: "", name: f.name, type: f.type })
+      ),
+    });
+  }
+
+  it("emits export interface for a struct with only primitive fields (amount: i128, recipient: Address)", () => {
+    const structSpec = makeStruct("Payment", [
+      { name: "amount", type: xdr.ScSpecTypeDef.scSpecTypeI128() },
+      { name: "recipient", type: xdr.ScSpecTypeDef.scSpecTypeAddress() },
+    ]);
+    const content = generator.buildBindings("CCNGT...", [], [structSpec]);
+
+    expect(content).toContain("export interface Payment {");
+    expect(content).toContain("amount: string;");
+    expect(content).toContain("recipient: string;");
+  });
+
+  it("uses the generated interface name instead of any for a UDT-typed parameter", () => {
+    const structSpec = makeStruct("Payment", [
+      { name: "amount", type: xdr.ScSpecTypeDef.scSpecTypeI128() },
+      { name: "recipient", type: xdr.ScSpecTypeDef.scSpecTypeAddress() },
+    ]);
+    const udtType = xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: "Payment" }));
+    const content = generator.buildBindings("CCNGT...", [func("pay", [input("p", udtType)])], [structSpec]);
+
+    expect(content).toContain("p: Payment");
+    expect(content).not.toContain("p: any");
+  });
+
+  it("still maps to any for a struct that contains a nested UDT field (out of scope)", () => {
+    const nestedUdt = xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: "Inner" }));
+    const structSpec = makeStruct("Outer", [
+      { name: "amount", type: xdr.ScSpecTypeDef.scSpecTypeI128() },
+      { name: "inner", type: nestedUdt },
+    ]);
+    const udtType = xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: "Outer" }));
+    const content = generator.buildBindings("CCNGT...", [func("f", [input("x", udtType)])], [structSpec]);
+
+    // Nested UDT means isSimpleStruct returns false — falls back to any
+    expect(content).toContain("x: any");
+    expect(content).not.toContain("export interface Outer");
+  });
+
+  it("generates correct interface fields for bool, number and string types", () => {
+    const structSpec = makeStruct("Config", [
+      { name: "active", type: xdr.ScSpecTypeDef.scSpecTypeBool() },
+      { name: "threshold", type: xdr.ScSpecTypeDef.scSpecTypeU32() },
+      { name: "label", type: xdr.ScSpecTypeDef.scSpecTypeString() },
+    ]);
+    const content = generator.buildBindings("CCNGT...", [], [structSpec]);
+
+    expect(content).toContain("export interface Config {");
+    expect(content).toContain("active: boolean;");
+    expect(content).toContain("threshold: number;");
+    expect(content).toContain("label: string;");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Issue #16 — tag-only union string-literal type generation
+// ---------------------------------------------------------------------------
+
+describe("BindingGenerator union string-literal type generation", () => {
+  const generator = new BindingGenerator({
+    contractId: "CB5YCY5CYLNO3PTH3OXQKKT6XFXTSNIOYSC5B65XE4ZZE6MVIWGD2LNH",
+    outputDir: "/tmp/does-not-matter",
+    network: "testnet",
+  });
+
+  function makeVoidCase(name: string): xdr.ScSpecUdtUnionCaseV0 {
+    return new xdr.ScSpecUdtUnionCaseV0({
+      kind: xdr.ScSpecUdtUnionCaseV0Kind.scSpecUdtUnionCaseVoidV0(),
+      value: new xdr.ScSpecUdtUnionCaseVoidV0({ doc: "", name }),
+    });
+  }
+
+  function makeTupleCase(name: string, type: xdr.ScSpecTypeDef): xdr.ScSpecUdtUnionCaseV0 {
+    return new xdr.ScSpecUdtUnionCaseV0({
+      kind: xdr.ScSpecUdtUnionCaseV0Kind.scSpecUdtUnionCaseTupleV0(),
+      value: new xdr.ScSpecUdtUnionCaseTupleV0({ doc: "", name, type: [type] }),
+    });
+  }
+
+  function makeUnion(name: string, cases: xdr.ScSpecUdtUnionCaseV0[]): xdr.ScSpecUdtUnionV0 {
+    return new xdr.ScSpecUdtUnionV0({ doc: "", lib: "", name, cases });
+  }
+
+  it("emits a string-literal union type for a tag-only union (all void cases)", () => {
+    const unionSpec = makeUnion("Status", [makeVoidCase("Active"), makeVoidCase("Closed")]);
+    const content = generator.buildBindings("CCNGT...", [], [unionSpec]);
+
+    expect(content).toContain(`export type Status = "Active" | "Closed";`);
+  });
+
+  it("uses the generated union type name instead of any for a UDT-typed parameter", () => {
+    const unionSpec = makeUnion("Status", [makeVoidCase("Active"), makeVoidCase("Closed")]);
+    const udtType = xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: "Status" }));
+    const content = generator.buildBindings("CCNGT...", [func("set_status", [input("s", udtType)])], [unionSpec]);
+
+    expect(content).toContain("s: Status");
+    expect(content).not.toContain("s: any");
+  });
+
+  it("still maps to any for a union with at least one data-carrying case", () => {
+    const unionSpec = makeUnion("Payload", [
+      makeVoidCase("Empty"),
+      makeTupleCase("Value", xdr.ScSpecTypeDef.scSpecTypeU32()),
+    ]);
+    const udtType = xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: "Payload" }));
+    const content = generator.buildBindings("CCNGT...", [func("f", [input("p", udtType)])], [unionSpec]);
+
+    // Data-carrying case — isTagOnlyUnion returns false — falls back to any
+    expect(content).toContain("p: any");
+    expect(content).not.toContain("export type Payload");
+  });
+
+  it("handles a single-case tag-only union", () => {
+    const unionSpec = makeUnion("Flag", [makeVoidCase("On")]);
+    const content = generator.buildBindings("CCNGT...", [], [unionSpec]);
+
+    expect(content).toContain(`export type Flag = "On";`);
+  });
+});
