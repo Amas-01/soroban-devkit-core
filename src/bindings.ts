@@ -4,6 +4,9 @@ import * as fs from "fs";
 import * as path from "path";
 import { BindingGeneratorOptions, NETWORK_CONFIGS } from "./types";
 
+/** Accepted spec entry shapes passed to buildBindings() alongside function specs. */
+export type ScSpecEntry = xdr.ScSpecUdtStructV0 | xdr.ScSpecUdtUnionV0;
+
 /**
  * BindingGenerator
  *
@@ -12,13 +15,13 @@ import { BindingGeneratorOptions, NETWORK_CONFIGS } from "./types";
  * generated method delegates to ContractSimulator + ArgEncoder, so the
  * generated file has no Stellar SDK dependency of its own.
  *
- * Type mapping (no on-chain data — struct/union/enum UDTs cannot be
- * resolved to real TS shapes without also generating their definitions,
- * which is out of scope here): Bool -> boolean; U32/I32 -> number;
+ * Type mapping: Bool -> boolean; U32/I32 -> number;
  * U64/I64/U128/I128/U256/I256/Timepoint/Duration -> string; Address/
  * MuxedAddress/Symbol/String/Bytes/BytesN -> string; Vec<T> -> T[]; Option<T> ->
  * T | undefined; Map<K,V> -> Record<string, V>; Tuple -> a TS tuple;
- * Result<T,_> -> T; Udt -> any (its name is kept in a comment).
+ * Result<T,_> -> T; simple struct (all primitive fields) -> generated interface;
+ * tag-only union (all void cases) -> string-literal union type;
+ * other Udt -> any (its name is kept in a comment).
  *
  * @example
  * ```ts
@@ -62,9 +65,25 @@ export class BindingGenerator {
    * Generate the TypeScript source for a contract from its already-parsed
    * function specs. Pure — no network access — so it can be tested in
    * isolation with hand-built XDR fixtures.
+   *
+   * @param contractId - The deployed contract ID.
+   * @param funcs - Function specs from the contract's on-chain spec.
+   * @param udtEntries - Optional UDT spec entries (structs, unions) used to
+   *   generate interface/type definitions above the class. When omitted,
+   *   UDT-typed parameters still fall back to `any`.
    */
-  buildBindings(contractId: string, funcs: xdr.ScSpecFunctionV0[]): string {
-    const methods = funcs.map((f) => this.buildMethod(f)).join("\n\n");
+  buildBindings(
+    contractId: string,
+    funcs: xdr.ScSpecFunctionV0[],
+    udtEntries: ScSpecEntry[] = []
+  ): string {
+    // Build a lookup from UDT name -> generated TS type name, for use in
+    // scSpecTypeToTs when resolving Udt references in function signatures.
+    const udtMap = this.buildUdtMap(udtEntries);
+    const udtDefs = this.buildUdtDefinitions(udtEntries);
+
+    const methods = funcs.map((f) => this.buildMethod(f, udtMap)).join("\n\n");
+    const udtBlock = udtDefs.length > 0 ? udtDefs.join("\n\n") + "\n\n" : "";
 
     return `/**
  * Auto-generated TypeScript bindings for Soroban contract
@@ -78,7 +97,7 @@ import { ContractSimulator, ArgEncoder, SimulationResult, Network, NetworkConfig
 
 export const CONTRACT_ID = "${contractId}";
 
-export class GeneratedContract {
+${udtBlock}export class GeneratedContract {
   private simulator: ContractSimulator;
   private encoder = new ArgEncoder();
   private contractId: string;
@@ -103,7 +122,7 @@ ${methods ? "\n" + methods + "\n" : ""}}
   /**
    * Build one typed method for a single contract function.
    */
-  private buildMethod(func: xdr.ScSpecFunctionV0): string {
+  private buildMethod(func: xdr.ScSpecFunctionV0, udtMap: Map<string, string> = new Map()): string {
     const name = func.name().toString();
     const inputs = func.inputs();
     const argNames = inputs.map((i) => i.name().toString());
@@ -116,7 +135,7 @@ ${methods ? "\n" + methods + "\n" : ""}}
       );
     }
 
-    const params = inputs.map((i) => `${i.name().toString()}: ${this.scSpecTypeToTs(i.type())}`);
+    const params = inputs.map((i) => `${i.name().toString()}: ${this.scSpecTypeToTs(i.type(), udtMap)}`);
     params.push(`${BindingGenerator.CALLER_PARAM}: string`);
 
     const argExpressions = inputs.map((i) => this.argExpression(i.name().toString(), i.type()));
@@ -222,8 +241,12 @@ ${methods ? "\n" + methods + "\n" : ""}}
   /**
    * Map a contract spec type to its TypeScript equivalent.
    * Public so it can be tested in isolation without a network call.
+   *
+   * @param udtMap - Optional map from UDT name to generated TS type name.
+   *   When provided, Udt references resolve to the generated interface/type
+   *   instead of falling back to `any`.
    */
-  scSpecTypeToTs(type: xdr.ScSpecTypeDef): string {
+  scSpecTypeToTs(type: xdr.ScSpecTypeDef, udtMap: Map<string, string> = new Map()): string {
     const kind = type.switch();
 
     switch (kind) {
@@ -259,33 +282,118 @@ ${methods ? "\n" + methods + "\n" : ""}}
         return "string";
 
       case xdr.ScSpecType.scSpecTypeOption():
-        return `${this.scSpecTypeToTs(type.option().valueType())} | undefined`;
+        return `${this.scSpecTypeToTs(type.option().valueType(), udtMap)} | undefined`;
 
       case xdr.ScSpecType.scSpecTypeResult():
-        return this.scSpecTypeToTs(type.result().okType());
+        return this.scSpecTypeToTs(type.result().okType(), udtMap);
 
       case xdr.ScSpecType.scSpecTypeVec():
-        return `${this.scSpecTypeToTs(type.vec().elementType())}[]`;
+        return `${this.scSpecTypeToTs(type.vec().elementType(), udtMap)}[]`;
 
       case xdr.ScSpecType.scSpecTypeMap():
-        return `Record<string, ${this.scSpecTypeToTs(type.map().valueType())}>`;
+        return `Record<string, ${this.scSpecTypeToTs(type.map().valueType(), udtMap)}>`;
 
       case xdr.ScSpecType.scSpecTypeTuple():
         return `[${type
           .tuple()
           .valueTypes()
-          .map((t) => this.scSpecTypeToTs(t))
+          .map((t) => this.scSpecTypeToTs(t, udtMap))
           .join(", ")}]`;
 
-      case xdr.ScSpecType.scSpecTypeUdt():
+      case xdr.ScSpecType.scSpecTypeUdt(): {
+        const name = type.udt().name().toString();
+        // If we have a generated definition for this UDT, use it.
+        if (udtMap.has(name)) return udtMap.get(name)!;
         // Struct/union/enum UDTs need their own generated definitions to be
         // fully typed; that's a separate, larger feature. Keep the name
         // visible so a contributor knows what to look up.
-        return `any /* ${type.udt().name().toString()} */`;
+        return `any /* ${name} */`;
+      }
 
       default:
         return "unknown";
     }
+  }
+
+  /**
+   * Build a map from UDT name -> TS type name for UDTs we can fully generate.
+   *
+   * - Simple struct (all primitive fields): maps name -> interface name (same).
+   * - Tag-only union (all void cases): maps name -> type alias name (same).
+   * - Anything else: not included (falls back to `any` in scSpecTypeToTs).
+   */
+  private buildUdtMap(entries: ScSpecEntry[]): Map<string, string> {
+    const map = new Map<string, string>();
+    for (const entry of entries) {
+      if (entry instanceof xdr.ScSpecUdtStructV0) {
+        if (this.isSimpleStruct(entry)) {
+          const name = entry.name().toString();
+          map.set(name, name);
+        }
+      } else if (entry instanceof xdr.ScSpecUdtUnionV0) {
+        if (this.isTagOnlyUnion(entry)) {
+          const name = entry.name().toString();
+          map.set(name, name);
+        }
+      }
+    }
+    return map;
+  }
+
+  /**
+   * Generate TypeScript interface/type definitions for supported UDTs.
+   */
+  private buildUdtDefinitions(entries: ScSpecEntry[]): string[] {
+    const defs: string[] = [];
+    for (const entry of entries) {
+      if (entry instanceof xdr.ScSpecUdtStructV0 && this.isSimpleStruct(entry)) {
+        defs.push(this.buildStructInterface(entry));
+      } else if (entry instanceof xdr.ScSpecUdtUnionV0 && this.isTagOnlyUnion(entry)) {
+        defs.push(this.buildUnionType(entry));
+      }
+    }
+    return defs;
+  }
+
+  /**
+   * A "simple struct" has only primitive-typed fields (no nested UDTs).
+   * Fields whose type maps to `any` or `unknown` are out of scope here.
+   */
+  private isSimpleStruct(entry: xdr.ScSpecUdtStructV0): boolean {
+    return entry.fields().every((f) => {
+      const ts = this.scSpecTypeToTs(f.type());
+      return !ts.startsWith("any") && ts !== "unknown";
+    });
+  }
+
+  /**
+   * A "tag-only union" has only void-type cases (no data-carrying cases).
+   */
+  private isTagOnlyUnion(entry: xdr.ScSpecUdtUnionV0): boolean {
+    return entry.cases().every((c) => {
+      // A void case has the voidV0 arm set.
+      return c.switch() === xdr.ScSpecUdtUnionCaseV0Kind.scSpecUdtUnionCaseVoidV0();
+    });
+  }
+
+  /** Emit: export interface Name { field: Type; ... } */
+  private buildStructInterface(entry: xdr.ScSpecUdtStructV0): string {
+    const name = entry.name().toString();
+    const fields = entry
+      .fields()
+      .map((f) => `  ${f.name().toString()}: ${this.scSpecTypeToTs(f.type())};`)
+      .join("\n");
+    return `export interface ${name} {\n${fields}\n}`;
+  }
+
+  /** Emit: export type Name = "CaseA" | "CaseB"; */
+  private buildUnionType(entry: xdr.ScSpecUdtUnionV0): string {
+    const name = entry.name().toString();
+    const cases = entry
+      .cases()
+      .map((c) => `"${c.voidV0().name().toString()}"`)
+      .join(" | ");
+    return `export type ${name} = ${cases};`;
   }
 
   /**

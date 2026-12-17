@@ -16,9 +16,9 @@ Building on Soroban means dealing with raw XDR blobs, manual transaction simulat
 
 It is the engine underneath the Soroban DevKit — a focused, well-tested TypeScript library that gives you:
 
-- **ContractSimulator** — simulate any Soroban contract call locally, inspect resource footprint and cost before ever touching the network
+- **ContractSimulator** — simulate any Soroban contract call locally, inspect resource footprint and cost before ever touching the network. Use this when you want to preview what a call would cost or return without submitting a transaction.
 - **EventDecoder** — decode raw base64 XDR contract events into typed, human-readable JSON automatically
-- **ContractMonitor** — poll any set of contracts for real-time events with filtering and auto-decode built in
+- **ContractMonitor** — poll any set of contracts for real-time events with filtering and auto-decode built in. Use this when you want to react to on-chain activity as it happens, rather than inspecting a single call result.
 - **BindingGenerator** — read a deployed contract's on-chain WASM spec and generate strongly-typed TypeScript bindings
 - **ArgEncoder** — turn plain JS values (numbers, strings, arrays, objects) into typed `xdr.ScVal` contract arguments, without touching the Stellar SDK yourself
 
@@ -54,6 +54,8 @@ Requires Node.js >= 20.0.0 (matches `package.json`'s `engines` field and the rea
 ## Quick Start
 
 ### Simulate a contract call
+
+> See [`examples/simulate.ts`](examples/simulate.ts) for a runnable version.
 
 ```ts
 import { ContractSimulator, ArgEncoder } from "@soroban-devkit/core";
@@ -91,6 +93,8 @@ const results = await simulator.simulateSequence([
 
 ### Decode contract events
 
+> See [`examples/decode-event.ts`](examples/decode-event.ts) for a runnable version.
+
 ```ts
 import { EventDecoder } from "@soroban-devkit/core";
 
@@ -102,6 +106,8 @@ console.log(decoded.decodedData);   // { amount: '1000000' }
 ```
 
 ### Monitor a contract in real-time
+
+> See [`examples/monitor.ts`](examples/monitor.ts) for a runnable version.
 
 ```ts
 import { ContractMonitor } from "@soroban-devkit/core";
