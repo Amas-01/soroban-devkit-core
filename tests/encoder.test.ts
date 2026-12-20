@@ -317,6 +317,18 @@ describe("ArgEncoder", () => {
       expect(roundTrip(val)).toBe("86400");
     });
 
+    it("round-trips a literal zero $timepoint", () => {
+      const val = encoder.encode({ $timepoint: 0 });
+      expect(val.switch()).toBe(xdr.ScValType.scvTimepoint());
+      expect(roundTrip(val)).toBe("0");
+    });
+
+    it("round-trips a literal zero $duration", () => {
+      const val = encoder.encode({ $duration: 0 });
+      expect(val.switch()).toBe(xdr.ScValType.scvDuration());
+      expect(roundTrip(val)).toBe("0");
+    });
+
     it("rejects a negative $timepoint or $duration, which are u64-based", () => {
       expect(() => encoder.encode({ $timepoint: -1 })).toThrow(/timepoint/);
       expect(() => encoder.encode({ $duration: -1 })).toThrow(/duration/);
