@@ -253,6 +253,10 @@ describe("ArgEncoder", () => {
     expect(roundTrip(vals[1])).toBe("1000000");
   });
 
+  it("encodeArgs returns an empty array for zero arguments", () => {
+    expect(encoder.encodeArgs([])).toEqual([]);
+  });
+
   it("throws on a non-integer number", () => {
     expect(() => encoder.encode(3.14)).toThrow();
   });
