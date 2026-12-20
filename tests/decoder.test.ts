@@ -329,6 +329,21 @@ describe("EventDecoder", () => {
     it("returns an empty array for empty input", () => {
       expect(decoder.decodeMany([])).toEqual([]);
     });
+
+    it("preserves the original input order across differently-typed events", () => {
+      const events = [
+        makeEvent([makeSymbolXdr("transfer")], makeStringXdr("hello")),
+        makeEvent([makeSymbolXdr("mint")], makeU32Xdr(7)),
+        makeEvent([makeSymbolXdr("burn")], makeBoolXdr(true)),
+      ];
+      const results = decoder.decodeMany(events);
+      expect(results.map((e) => e.decodedTopics)).toEqual([
+        ["transfer"],
+        ["mint"],
+        ["burn"],
+      ]);
+      expect(results.map((e) => e.decodedData)).toEqual(["hello", 7, true]);
+    });
   });
 });
 
