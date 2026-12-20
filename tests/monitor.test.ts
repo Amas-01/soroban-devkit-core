@@ -341,6 +341,37 @@ describe("ContractMonitor — additional edge cases", () => {
       expect(monitor.getEventCallbackCount()).toBe(2);
     });
 
+    it("fires every registered listener for the same event", async () => {
+      const monitor = new ContractMonitor("testnet");
+      monitor.watch({ decode: false });
+      jest.spyOn(monitor.getServer(), "getEvents").mockResolvedValueOnce({
+        events: [
+          {
+            ledger: 10,
+            ledgerClosedAt: "2024-01-01T00:00:00Z",
+            contractId: { toString: () => "CTEST" },
+            id: "10-0",
+            type: "contract",
+            topic: [],
+            value: { toXDR: (_: string) => "" },
+          },
+        ],
+        latestLedger: 10,
+      } as never);
+
+      const first = jest.fn();
+      const second = jest.fn();
+      monitor.on("event", first);
+      monitor.on("event", second);
+
+      await monitor.fetchAndEmitEvents();
+
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).toHaveBeenCalledTimes(1);
+      expect(first.mock.calls[0][0]).toBe(second.mock.calls[0][0]);
+      expect(first.mock.calls[0][0].ledger).toBe(10);
+    });
+
     it("allows multiple error callbacks", () => {
       const monitor = new ContractMonitor("testnet");
       monitor.on("error", () => {});

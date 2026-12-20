@@ -253,6 +253,10 @@ describe("ArgEncoder", () => {
     expect(roundTrip(vals[1])).toBe("1000000");
   });
 
+  it("encodeArgs returns an empty array for zero arguments", () => {
+    expect(encoder.encodeArgs([])).toEqual([]);
+  });
+
   it("throws on a non-integer number", () => {
     expect(() => encoder.encode(3.14)).toThrow();
   });
@@ -315,6 +319,18 @@ describe("ArgEncoder", () => {
       const val = encoder.encode({ $duration: 86_400 });
       expect(val.switch()).toBe(xdr.ScValType.scvDuration());
       expect(roundTrip(val)).toBe("86400");
+    });
+
+    it("round-trips a literal zero $timepoint", () => {
+      const val = encoder.encode({ $timepoint: 0 });
+      expect(val.switch()).toBe(xdr.ScValType.scvTimepoint());
+      expect(roundTrip(val)).toBe("0");
+    });
+
+    it("round-trips a literal zero $duration", () => {
+      const val = encoder.encode({ $duration: 0 });
+      expect(val.switch()).toBe(xdr.ScValType.scvDuration());
+      expect(roundTrip(val)).toBe("0");
     });
 
     it("rejects a negative $timepoint or $duration, which are u64-based", () => {
