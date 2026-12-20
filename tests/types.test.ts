@@ -34,6 +34,13 @@ describe("NETWORK_CONFIGS", () => {
     expect(NETWORK_CONFIGS.local.rpcUrl.startsWith("http://")).toBe(true);
   });
 
+  it("has no duplicate rpcUrl values across networks", () => {
+    // A copy-paste error when adding a network could accidentally reuse
+    // another network's RPC URL. Catch that class of mistake at test time.
+    const urls = networks.map((net) => NETWORK_CONFIGS[net].rpcUrl);
+    expect(new Set(urls).size).toBe(urls.length);
+  });
+
   it("network field matches the key", () => {
     for (const net of networks) {
       expect(NETWORK_CONFIGS[net].network).toBe(net);
