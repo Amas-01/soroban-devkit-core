@@ -237,6 +237,44 @@ describe("ContractMonitor", () => {
     });
   });
 
+  describe("start — configured polling interval", () => {
+    it("respects the configured pollingIntervalMs between polls, using fake timers", async () => {
+      jest.useFakeTimers();
+      const monitor = new ContractMonitor("testnet");
+      try {
+        monitor.watch({
+          contractIds: ["CTEST"],
+          pollingIntervalMs: 3000,
+          startLedger: 100,
+        });
+        const getEvents = jest
+          .spyOn(monitor.getServer(), "getEvents")
+          .mockResolvedValue({ events: [], latestLedger: 100 } as never);
+
+        await monitor.start();
+
+        // No poll before the configured interval elapses.
+        expect(getEvents).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(2999);
+        expect(getEvents).not.toHaveBeenCalled();
+
+        // The first poll runs exactly at 3000ms.
+        await jest.advanceTimersByTimeAsync(1);
+        expect(getEvents).toHaveBeenCalledTimes(1);
+
+        // The next poll waits the full configured interval again — never
+        // faster, and not slower.
+        await jest.advanceTimersByTimeAsync(2999);
+        expect(getEvents).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(getEvents).toHaveBeenCalledTimes(2);
+      } finally {
+        monitor.stop();
+        jest.useRealTimers();
+      }
+    });
+  });
+
   describe("start — mid-session RPC failure", () => {
     it("routes a schedulePoll() failure through the error callback and keeps polling, instead of dying as an unhandled rejection", async () => {
       // runPollCycle() used to call schedulePoll() via
