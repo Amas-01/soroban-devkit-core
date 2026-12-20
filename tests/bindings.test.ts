@@ -109,6 +109,27 @@ describe("BindingGenerator.buildBindings", () => {
     expect(content).toContain("this.encoder.encodeArgs([])");
   });
 
+  it.each([
+    ["no declared outputs", []],
+    ["an explicit void output", [xdr.ScSpecTypeDef.scSpecTypeVoid()]],
+  ])("generates a complete method for a void-returning function with %s", (_label, outputs) => {
+    const spec = func("set_admin", [input("admin", xdr.ScSpecTypeDef.scSpecTypeAddress())], outputs);
+    const content = generator.buildBindings("CCNGT...", [spec]);
+
+    // A void call still resolves to a SimulationResult (cost, footprint,
+    // success) — not Promise<void>, which would discard all of that.
+    expect(content).toContain(
+      `  async set_admin(admin: string, callerAddress: string): Promise<SimulationResult> {
+    return this.simulator.simulate(
+      this.contractId,
+      "set_admin",
+      this.encoder.encodeArgs([admin]),
+      callerAddress
+    );
+  }`
+    );
+  });
+
   it("does not collide with a contract input literally named 'caller' (common in this project's own contracts, e.g. access-control.grant_role)", () => {
     const spec = func("grant_role", [
       input("caller", xdr.ScSpecTypeDef.scSpecTypeAddress()),

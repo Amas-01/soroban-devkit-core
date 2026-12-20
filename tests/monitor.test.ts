@@ -201,6 +201,42 @@ describe("ContractMonitor", () => {
     });
   });
 
+  describe("start — poll cycle with zero new events", () => {
+    it("never calls the event callback when a poll finds nothing new", async () => {
+      jest.useFakeTimers();
+      const monitor = new ContractMonitor("testnet");
+      try {
+        monitor.watch({ contractIds: ["CTEST"], pollingIntervalMs: 1000 });
+        jest.spyOn(monitor.getServer(), "getHealth").mockResolvedValue({
+          status: "healthy",
+          latestLedger: 100,
+          oldestLedger: 1,
+          ledgerRetentionWindow: 1000,
+        } as never);
+        const getEvents = jest
+          .spyOn(monitor.getServer(), "getEvents")
+          .mockResolvedValue({ events: [], latestLedger: 100 } as never);
+
+        const onEvent = jest.fn();
+        const onError = jest.fn();
+        monitor.on("event", onEvent);
+        monitor.on("error", onError);
+
+        await monitor.start();
+        await jest.advanceTimersByTimeAsync(1000);
+        await jest.advanceTimersByTimeAsync(1000);
+
+        // Two cycles really ran, so the silence below isn't vacuous.
+        expect(getEvents).toHaveBeenCalledTimes(2);
+        expect(onEvent).not.toHaveBeenCalled();
+        expect(onError).not.toHaveBeenCalled();
+      } finally {
+        monitor.stop();
+        jest.useRealTimers();
+      }
+    });
+  });
+
   describe("start — mid-session RPC failure", () => {
     it("routes a schedulePoll() failure through the error callback and keeps polling, instead of dying as an unhandled rejection", async () => {
       // runPollCycle() used to call schedulePoll() via

@@ -153,11 +153,16 @@ export class ContractSimulator {
   /**
    * Convert a simulation error message into a failed SimulationResult.
    * Public so it can be tested in isolation.
+   *
+   * @param errorMessage - The message to surface on the result
+   * @param latestLedger - The ledger the RPC simulated against; omitted when
+   *   the failure happened before any simulation response was received
    */
-  normalizeSimulationError(errorMessage: string): SimulationResult {
+  normalizeSimulationError(errorMessage: string, latestLedger?: number): SimulationResult {
     return {
       success: false,
       error: errorMessage,
+      latestLedger,
       footprint: { diskReadBytes: 0, writeBytes: 0, instructions: 0 },
       cost: { minResourceFee: "0" },
     };
@@ -182,6 +187,7 @@ export class ContractSimulator {
       error: "Contract data needs restoration before this call can succeed.",
       needsRestore: true,
       restoreFee: response.restorePreamble.minResourceFee,
+      latestLedger: response.latestLedger,
       footprint: { diskReadBytes: 0, writeBytes: 0, instructions: 0 },
       cost: { minResourceFee: "0" },
       rawResult: response,
@@ -245,7 +251,7 @@ export class ContractSimulator {
     response: rpc.Api.SimulateTransactionResponse
   ): SimulationResult {
     if (rpc.Api.isSimulationError(response)) {
-      return this.normalizeSimulationError(response.error);
+      return this.normalizeSimulationError(response.error, response.latestLedger);
     }
 
     if (rpc.Api.isSimulationRestore(response)) {
@@ -276,6 +282,7 @@ export class ContractSimulator {
       cost: {
         minResourceFee: response.minResourceFee?.toString() ?? "0",
       },
+      latestLedger: response.latestLedger,
       rawResult: response,
     };
   }

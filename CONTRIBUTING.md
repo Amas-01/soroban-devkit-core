@@ -92,6 +92,14 @@ Every class and function in this codebase follows SOLID:
 - Error paths must return structured errors — never throw to the caller
 - See [ARCHITECTURE.md](ARCHITECTURE.md) for module-level rules
 
+### Why TypeScript strict mode
+
+`tsconfig.json` sets `"strict": true`, which turns on checks such as `strictNullChecks` and `noImplicitAny`. This library decodes XDR and RPC responses whose shape varies at runtime, so the compiler needs to flag a missing field or an unhandled `undefined` before a user hits it.
+
+An explicit `any` cast still compiles under strict mode, but it switches those checks off for everything the value touches. That's why a seemingly safe `any` gets questioned in review (and triggers a `no-explicit-any` lint warning). Prefer `unknown` plus a type guard, or the SDK's own types; if `any` is truly unavoidable, add a comment explaining why.
+
+`npm test` only transpiles and does not type-check, so run `npm run build` to see strict-mode errors. The build covers `src/` only, not `tests/`.
+
 ---
 
 ## Development Workflow
