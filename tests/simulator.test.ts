@@ -135,6 +135,25 @@ describe("ContractSimulator", () => {
       expect(result.error).toBeDefined();
     }, 15000);
 
+    it("fails clearly when simulating against a syntactically valid but nonexistent contract ID", async () => {
+      // Verified against a real testnet call: this contract ID is a valid
+      // C... strkey but has no deployed contract behind it, so simulate()
+      // must return a clear failure that says the contract is missing —
+      // not a confusing downstream error or "[object Object]".
+      const sim = new ContractSimulator("testnet");
+      const result = await sim.simulate(
+        "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+        "ping",
+        [],
+        "GC3BJ52UL6CBAJBSZRX5DIPHXUW6OGJFVWMQKV3GLBMXHEZ66BWLXZN6" // a real, existing account
+      );
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
+      expect(result.error).not.toBe("[object Object]");
+      expect(result.error).toMatch(/missing|not found|nonexistent|does not exist|no such/i);
+      expect(result.error).toMatch(/contract|storage|missing value/i);
+    }, 15000);
+
     it("distinguishes an unreachable RPC endpoint from a genuinely missing account", async () => {
       // @stellar/stellar-sdk's Server.getAccount() catches every failure —
       // a real missing account, a DNS failure, a connection refused — and
