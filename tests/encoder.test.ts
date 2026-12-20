@@ -414,3 +414,40 @@ describe("ArgEncoder", () => {
     });
   });
 });
+
+describe("ArgEncoder.encodeArgs argument order", () => {
+  it("keeps differently-typed arguments in input order", () => {
+    const address = "GACP4WS6CA6GPH7NWEPY6AKRTNQSRAL7KB2SDYEKNN7YMMCYGKKI2HE4";
+    const args = new ArgEncoder().encodeArgs([
+      address,
+      "1000000",
+      true,
+      { $u32: 3 },
+      "transfer",
+      { $string: "note" },
+      { $bytes: "deadbeef" },
+      7,
+    ]);
+
+    expect(args.map((arg) => arg.switch().name)).toEqual([
+      "scvAddress",
+      "scvI128",
+      "scvBool",
+      "scvU32",
+      "scvSymbol",
+      "scvString",
+      "scvBytes",
+      "scvI32",
+    ]);
+    expect(args.map(roundTrip)).toEqual([
+      address,
+      "1000000",
+      true,
+      3,
+      "transfer",
+      "note",
+      "deadbeef",
+      7,
+    ]);
+  });
+});
