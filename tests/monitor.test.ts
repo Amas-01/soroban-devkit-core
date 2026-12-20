@@ -275,6 +275,62 @@ describe("ContractMonitor", () => {
     });
   });
 
+  describe("start — throwing user event callback", () => {
+    function rawEvent(ledger: number) {
+      return {
+        ledger,
+        ledgerClosedAt: "2024-01-01T00:00:00Z",
+        contractId: { toString: () => "CTEST" },
+        id: `${ledger}-0`,
+        type: "contract",
+        topic: [],
+        value: { toXDR: (_: string) => "" },
+      };
+    }
+
+    it("reports the exception through the error callback and keeps polling, instead of crashing the loop", async () => {
+      jest.useFakeTimers();
+      const monitor = new ContractMonitor("testnet");
+      try {
+        monitor.watch({
+          contractIds: ["CTEST"],
+          pollingIntervalMs: 1000,
+          startLedger: 9,
+          decode: false,
+        });
+        const getEvents = jest
+          .spyOn(monitor.getServer(), "getEvents")
+          .mockResolvedValueOnce({ events: [rawEvent(10)], latestLedger: 10 } as never)
+          .mockResolvedValueOnce({ events: [rawEvent(11)], latestLedger: 11 } as never)
+          .mockResolvedValue({ events: [], latestLedger: 11 } as never);
+
+        const delivered: number[] = [];
+        monitor.on("event", (event) => {
+          delivered.push(event.ledger);
+          if (event.ledger === 10) throw new Error("boom from a buggy user callback");
+        });
+        const errors: Error[] = [];
+        monitor.on("error", (err) => errors.push(err));
+
+        await monitor.start();
+        await jest.advanceTimersByTimeAsync(1000); // poll 1: callback throws
+        await jest.advanceTimersByTimeAsync(1000); // poll 2: must still run
+        await jest.advanceTimersByTimeAsync(1000); // poll 3: must still run
+
+        expect(getEvents).toHaveBeenCalledTimes(3);
+        // The cursor kept advancing past the throwing event.
+        expect((getEvents.mock.calls[1][0] as { startLedger: number }).startLedger).toBe(11);
+        // Later events are still delivered after the failure.
+        expect(delivered).toEqual([10, 11]);
+        expect(errors).toHaveLength(1);
+        expect(errors[0].message).toBe("boom from a buggy user callback");
+      } finally {
+        monitor.stop();
+        jest.useRealTimers();
+      }
+    });
+  });
+
   describe("start — mid-session RPC failure", () => {
     it("routes a schedulePoll() failure through the error callback and keeps polling, instead of dying as an unhandled rejection", async () => {
       // runPollCycle() used to call schedulePoll() via

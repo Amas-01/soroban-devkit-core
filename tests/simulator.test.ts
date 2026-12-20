@@ -1,4 +1,4 @@
-import { xdr, SorobanDataBuilder } from "@stellar/stellar-sdk";
+import { rpc, xdr, SorobanDataBuilder } from "@stellar/stellar-sdk";
 import { ArgEncoder } from "../src/encoder";
 import { ContractSimulator } from "../src/simulator";
 import { NETWORK_CONFIGS, SimulationResult, SimulationCall } from "../src/types";
@@ -443,6 +443,64 @@ describe("ContractSimulator — additional edge cases", () => {
       expect(result.latestLedger).toBeGreaterThan(0);
       expect(result.latestLedger).toBe((result.rawResult as { latestLedger: number }).latestLedger);
     }, 15000);
+  });
+
+  describe("repeated simulations", () => {
+    const CONTRACT = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM";
+    const CALLER = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+    const RUNS = 500;
+
+    afterEach(() => jest.restoreAllMocks());
+
+    function processListenerCounts(): Record<string, number> {
+      return Object.fromEntries(
+        process.eventNames().map((name) => [String(name), process.listenerCount(name)])
+      );
+    }
+
+    it("does not accumulate listeners or per-instance state across many identical simulations", async () => {
+      const getAccount = jest
+        .spyOn(rpc.Server.prototype, "getAccount")
+        .mockResolvedValue({ sequenceNumber: () => "1" } as never);
+      const simulateTransaction = jest
+        .spyOn(rpc.Server.prototype, "simulateTransaction")
+        .mockResolvedValue({ latestLedger: 5, minResourceFee: "100" } as never);
+
+      const sim = new ContractSimulator("testnet");
+      const server = (sim as unknown as { server: object }).server;
+      const serverKeysBefore = Object.keys(server).sort();
+      const listenersBefore = processListenerCounts();
+
+      for (let i = 0; i < RUNS; i++) {
+        const result = await sim.simulate(CONTRACT, "ping", [], CALLER);
+        expect(result.success).toBe(true);
+      }
+
+      // Every iteration really went through the client, so the checks below aren't vacuous.
+      expect(getAccount).toHaveBeenCalledTimes(RUNS);
+      expect(simulateTransaction).toHaveBeenCalledTimes(RUNS);
+
+      // rpc.Server is not an EventEmitter, so there is no per-client listener
+      // count to read; what could leak instead is a process-level handler or
+      // a field added to the client on each call. Neither may change.
+      expect(processListenerCounts()).toEqual(listenersBefore);
+      expect(Object.keys(server).sort()).toEqual(serverKeysBefore);
+    });
+
+    it("does not accumulate listeners when every simulation fails", async () => {
+      jest
+        .spyOn(rpc.Server.prototype, "getAccount")
+        .mockRejectedValue(new Error("RPC unreachable"));
+
+      const sim = new ContractSimulator("testnet");
+      const listenersBefore = processListenerCounts();
+
+      for (let i = 0; i < RUNS; i++) {
+        expect((await sim.simulate(CONTRACT, "ping", [], CALLER)).success).toBe(false);
+      }
+
+      expect(processListenerCounts()).toEqual(listenersBefore);
+    });
   });
 
   describe("simulateSequence", () => {

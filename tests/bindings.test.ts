@@ -480,6 +480,10 @@ describe("BindingGenerator struct interface generation", () => {
     });
   }
 
+  function udt(name: string): xdr.ScSpecTypeDef {
+    return xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name }));
+  }
+
   it("emits export interface for a struct with only primitive fields (amount: i128, recipient: Address)", () => {
     const structSpec = makeStruct("Payment", [
       { name: "amount", type: xdr.ScSpecTypeDef.scSpecTypeI128() },
@@ -504,18 +508,181 @@ describe("BindingGenerator struct interface generation", () => {
     expect(content).not.toContain("p: any");
   });
 
-  it("still maps to any for a struct that contains a nested UDT field (out of scope)", () => {
-    const nestedUdt = xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: "Inner" }));
+  it("still maps to any for a struct whose nested UDT has no spec entry", () => {
+    const nestedUdt = udt("Inner");
     const structSpec = makeStruct("Outer", [
       { name: "amount", type: xdr.ScSpecTypeDef.scSpecTypeI128() },
       { name: "inner", type: nestedUdt },
     ]);
-    const udtType = xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: "Outer" }));
-    const content = generator.buildBindings("CCNGT...", [func("f", [input("x", udtType)])], [structSpec]);
+    const content = generator.buildBindings(
+      "CCNGT...",
+      [func("f", [input("x", udt("Outer"))])],
+      [structSpec]
+    );
 
-    // Nested UDT means isSimpleStruct returns false — falls back to any
     expect(content).toContain("x: any");
     expect(content).not.toContain("export interface Outer");
+  });
+
+  describe("nested UDTs (issue #17)", () => {
+    const addr = xdr.ScSpecTypeDef.scSpecTypeAddress();
+    const i128 = xdr.ScSpecTypeDef.scSpecTypeI128();
+
+    function tagOnlyUnion(name: string, cases: string[]): xdr.ScSpecUdtUnionV0 {
+      return new xdr.ScSpecUdtUnionV0({
+        doc: "",
+        lib: "",
+        name,
+        cases: cases.map((c) =>
+          xdr.ScSpecUdtUnionCaseV0.scSpecUdtUnionCaseVoidV0(
+            new xdr.ScSpecUdtUnionCaseVoidV0({ doc: "", name: c })
+          )
+        ),
+      });
+    }
+
+    function build(entries: Parameters<typeof generator.buildBindings>[2]): string {
+      return generator.buildBindings("CCNGT...", [], entries);
+    }
+
+    it("references the nested struct's interface instead of any", () => {
+      const content = build([
+        makeStruct("Inner", [{ name: "amount", type: i128 }]),
+        makeStruct("Outer", [{ name: "inner", type: udt("Inner") }]),
+      ]);
+
+      expect(content).toContain("export interface Inner {");
+      expect(content).toContain("export interface Outer {\n  inner: Inner;\n}");
+    });
+
+    it("resolves two levels of nesting (A -> B -> C)", () => {
+      const content = build([
+        makeStruct("A", [{ name: "b", type: udt("B") }]),
+        makeStruct("B", [{ name: "c", type: udt("C") }]),
+        makeStruct("C", [{ name: "owner", type: addr }]),
+      ]);
+
+      expect(content).toContain("export interface A {\n  b: B;\n}");
+      expect(content).toContain("export interface B {\n  c: C;\n}");
+      expect(content).toContain("export interface C {\n  owner: string;\n}");
+      expect(content).not.toContain("any");
+    });
+
+    it("references a nested tag-only union by name", () => {
+      const content = build([
+        tagOnlyUnion("Status", ["Active", "Closed"]),
+        makeStruct("Order", [{ name: "status", type: udt("Status") }]),
+      ]);
+
+      expect(content).toContain(`export type Status = "Active" | "Closed";`);
+      expect(content).toContain("export interface Order {\n  status: Status;\n}");
+    });
+
+    it("resolves a nested UDT inside Option, Vec, Map and Tuple fields", () => {
+      const optional = xdr.ScSpecTypeDef.scSpecTypeOption(
+        new xdr.ScSpecTypeOption({ valueType: udt("Inner") })
+      );
+      const list = xdr.ScSpecTypeDef.scSpecTypeVec(
+        new xdr.ScSpecTypeVec({ elementType: udt("Inner") })
+      );
+      const map = xdr.ScSpecTypeDef.scSpecTypeMap(
+        new xdr.ScSpecTypeMap({ keyType: addr, valueType: udt("Inner") })
+      );
+      const tuple = xdr.ScSpecTypeDef.scSpecTypeTuple(
+        new xdr.ScSpecTypeTuple({ valueTypes: [udt("Inner"), i128] })
+      );
+      const content = build([
+        makeStruct("Inner", [{ name: "amount", type: i128 }]),
+        makeStruct("Outer", [
+          { name: "optional", type: optional },
+          { name: "list", type: list },
+          { name: "map", type: map },
+          { name: "pair", type: tuple },
+        ]),
+      ]);
+
+      expect(content).toContain("optional: Inner | undefined;");
+      expect(content).toContain("list: Inner[];");
+      expect(content).toContain("map: Record<string, Inner>;");
+      expect(content).toContain("pair: [Inner, string];");
+      expect(content).not.toContain("any");
+    });
+
+    it("does not depend on the order entries are declared in", () => {
+      const inner = makeStruct("Inner", [{ name: "amount", type: i128 }]);
+      const outer = makeStruct("Outer", [{ name: "inner", type: udt("Inner") }]);
+
+      for (const entries of [[inner, outer], [outer, inner]]) {
+        const content = build(entries);
+        expect(content).toContain("inner: Inner;");
+        expect(content).not.toContain("any");
+      }
+    });
+
+    it("types a function parameter as the outer struct once its nested struct resolves", () => {
+      const content = generator.buildBindings(
+        "CCNGT...",
+        [func("f", [input("x", udt("Outer"))])],
+        [
+          makeStruct("Inner", [{ name: "amount", type: i128 }]),
+          makeStruct("Outer", [{ name: "inner", type: udt("Inner") }]),
+        ]
+      );
+
+      expect(content).toContain("x: Outer");
+      expect(content).not.toContain("x: any");
+    });
+
+    it("degrades two mutually-referencing structs to any instead of looping forever", () => {
+      const content = generator.buildBindings(
+        "CCNGT...",
+        [func("f", [input("a", udt("A")), input("b", udt("B"))])],
+        [
+          makeStruct("A", [{ name: "b", type: udt("B") }]),
+          makeStruct("B", [{ name: "a", type: udt("A") }]),
+        ]
+      );
+
+      expect(content).toContain("a: any /* A */");
+      expect(content).toContain("b: any /* B */");
+      expect(content).not.toContain("export interface");
+    });
+
+    it("degrades a self-referencing struct to any", () => {
+      const children = xdr.ScSpecTypeDef.scSpecTypeVec(
+        new xdr.ScSpecTypeVec({ elementType: udt("Node") })
+      );
+      const content = generator.buildBindings(
+        "CCNGT...",
+        [func("f", [input("n", udt("Node"))])],
+        [makeStruct("Node", [{ name: "children", type: children }])]
+      );
+
+      expect(content).toContain("n: any /* Node */");
+      expect(content).not.toContain("export interface Node");
+    });
+
+    it("degrades a struct that depends on a cycle, but still generates unrelated structs", () => {
+      const content = build([
+        makeStruct("A", [{ name: "b", type: udt("B") }]),
+        makeStruct("B", [{ name: "a", type: udt("A") }]),
+        makeStruct("UsesCycle", [{ name: "a", type: udt("A") }]),
+        makeStruct("Plain", [{ name: "amount", type: i128 }]),
+      ]);
+
+      expect(content).not.toContain("export interface UsesCycle");
+      expect(content).toContain("export interface Plain {");
+    });
+
+    it("degrades a struct that nests a data-carrying union", () => {
+      const dataCase = xdr.ScSpecUdtUnionCaseV0.scSpecUdtUnionCaseTupleV0(
+        new xdr.ScSpecUdtUnionCaseTupleV0({ doc: "", name: "Value", type: [i128] })
+      );
+      const union = new xdr.ScSpecUdtUnionV0({ doc: "", lib: "", name: "Payload", cases: [dataCase] });
+      const content = build([union, makeStruct("Outer", [{ name: "p", type: udt("Payload") }])]);
+
+      expect(content).not.toContain("export interface Outer");
+    });
   });
 
   it("generates correct interface fields for bool, number and string types", () => {
@@ -545,17 +712,15 @@ describe("BindingGenerator union string-literal type generation", () => {
   });
 
   function makeVoidCase(name: string): xdr.ScSpecUdtUnionCaseV0 {
-    return new xdr.ScSpecUdtUnionCaseV0({
-      kind: xdr.ScSpecUdtUnionCaseV0Kind.scSpecUdtUnionCaseVoidV0(),
-      value: new xdr.ScSpecUdtUnionCaseVoidV0({ doc: "", name }),
-    });
+    return xdr.ScSpecUdtUnionCaseV0.scSpecUdtUnionCaseVoidV0(
+      new xdr.ScSpecUdtUnionCaseVoidV0({ doc: "", name })
+    );
   }
 
   function makeTupleCase(name: string, type: xdr.ScSpecTypeDef): xdr.ScSpecUdtUnionCaseV0 {
-    return new xdr.ScSpecUdtUnionCaseV0({
-      kind: xdr.ScSpecUdtUnionCaseV0Kind.scSpecUdtUnionCaseTupleV0(),
-      value: new xdr.ScSpecUdtUnionCaseTupleV0({ doc: "", name, type: [type] }),
-    });
+    return xdr.ScSpecUdtUnionCaseV0.scSpecUdtUnionCaseTupleV0(
+      new xdr.ScSpecUdtUnionCaseTupleV0({ doc: "", name, type: [type] })
+    );
   }
 
   function makeUnion(name: string, cases: xdr.ScSpecUdtUnionCaseV0[]): xdr.ScSpecUdtUnionV0 {

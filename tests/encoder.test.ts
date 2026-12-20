@@ -269,6 +269,40 @@ describe("ArgEncoder", () => {
     expect(() => encoder.encode(undefined)).toThrow();
   });
 
+  describe("optional arguments (Option<T>)", () => {
+    // Soroban encodes Option::None as scvVoid and Some(x) as plain x, and
+    // a call has fixed arity — an argument can't be omitted. null is the
+    // explicit None; undefined is rejected rather than guessed at.
+    const addr = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+
+    it("encodes an explicit null in an optional position as scvVoid (None), keeping the argument", () => {
+      const args = encoder.encodeArgs([addr, null]);
+      expect(args).toHaveLength(2);
+      expect(args[1].switch()).toBe(xdr.ScValType.scvVoid());
+    });
+
+    it("encodes a present optional value as the bare value (Some(x) is x), not wrapped", () => {
+      const args = encoder.encodeArgs([addr, { $u32: 7 }]);
+      expect(args[1].switch()).toBe(xdr.ScValType.scvU32());
+    });
+
+    it("rejects an explicitly undefined argument instead of omitting it, so later arguments can't shift position", () => {
+      expect(() => encoder.encodeArgs([addr, undefined, "1000"])).toThrow(
+        "cannot encode value of type undefined"
+      );
+    });
+
+    it("rejects undefined nested inside an array or object rather than encoding it as void", () => {
+      expect(() => encoder.encode([1, undefined])).toThrow("type undefined");
+      expect(() => encoder.encode({ a: undefined })).toThrow("type undefined");
+    });
+
+    it("treats null and undefined distinctly: null encodes, undefined throws", () => {
+      expect(() => encoder.encode(null)).not.toThrow();
+      expect(() => encoder.encode(undefined)).toThrow();
+    });
+  });
+
   describe("signed and time hints ($i64/$i256/$timepoint/$duration)", () => {
     // BindingGenerator types every one of these as `string`, and a digit
     // string infers scvI128 — so without a hint none of them is reachable.

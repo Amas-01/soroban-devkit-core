@@ -24,7 +24,7 @@ const HEX_PATTERN = /^[0-9a-fA-F]+$/;
  *
  * Type inference (no contract spec is consulted):
  * - boolean       -> scvBool
- * - null          -> scvVoid
+ * - null          -> scvVoid (an explicit Option::None)
  * - safe i32 int  -> scvI32
  * - G.../C.../M... str -> scvAddress
  * - digit string  -> scvI128
@@ -74,6 +74,13 @@ const HEX_PATTERN = /^[0-9a-fA-F]+$/;
  * parameter traps on `"upgrade_treasury"` unwrapped. `{ $string: "..." }`
  * forces scvString regardless of shape.
  *
+ * Optional arguments: Soroban encodes `Option::None` as `scvVoid` and
+ * `Some(x)` as plain `x`, and a contract call has fixed arity, so an
+ * argument can't be left out. Pass `null` for an explicit None. `undefined`
+ * is deliberately NOT treated as None — with no spec to consult here it
+ * can't be told apart from a forgotten argument — so it throws instead of
+ * being silently omitted or encoded as void.
+ *
  * @example
  * ```ts
  * const encoder = new ArgEncoder();
@@ -104,6 +111,7 @@ export class ArgEncoder {
   /**
    * Encode a single plain value into an ScVal, inferring its type.
    * Throws for values with no sensible inferred type (undefined, functions, NaN, etc.).
+   * Use `null`, not `undefined`, for an explicit Option::None.
    */
   encode(value: unknown): xdr.ScVal {
     if (value === null) {
