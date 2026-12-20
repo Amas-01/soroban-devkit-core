@@ -1,6 +1,7 @@
 import * as path from "path";
 import { xdr } from "@stellar/stellar-sdk";
 import { BindingGenerator } from "../src/bindings";
+import { Network } from "../src/types";
 
 /**
  * Helpers to build real XDR ScSpecFunctionV0 fixtures — this project avoids
@@ -20,6 +21,17 @@ function func(
 }
 
 describe("BindingGenerator constructor", () => {
+  it("rejects an unknown network name", () => {
+    expect(
+      () =>
+        new BindingGenerator({
+          contractId: "CB5YCY5CYLNO3PTH3OXQKKT6XFXTSNIOYSC5B65XE4ZZE6MVIWGD2LNH",
+          outputDir: "/tmp/does-not-matter",
+          network: "testnett" as Network,
+        })
+    ).toThrow('Unknown network "testnett"');
+  });
+
   it("accepts a custom NetworkConfig, not just a Network name, so it can use a custom RPC endpoint", () => {
     // Note: headers are NOT respected here, unlike ContractSimulator/
     // ContractMonitor — stellar-sdk's Client.from() (which generate() uses)

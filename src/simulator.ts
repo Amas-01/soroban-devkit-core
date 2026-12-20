@@ -7,7 +7,13 @@ import {
   BASE_FEE,
   xdr,
 } from "@stellar/stellar-sdk";
-import { NetworkConfig, SimulationResult, SimulationCall, NETWORK_CONFIGS, Network } from "./types";
+import {
+  NetworkConfig,
+  SimulationResult,
+  SimulationCall,
+  Network,
+  resolveNetworkConfig,
+} from "./types";
 import { EventDecoder } from "./decoder";
 
 /**
@@ -29,8 +35,7 @@ export class ContractSimulator {
   private readonly decoder = new EventDecoder();
 
   constructor(networkOrConfig: Network | NetworkConfig) {
-    this.config =
-      typeof networkOrConfig === "string" ? NETWORK_CONFIGS[networkOrConfig] : networkOrConfig;
+    this.config = resolveNetworkConfig(networkOrConfig);
 
     this.server = new rpc.Server(this.config.rpcUrl, {
       allowHttp: this.config.network === "local",
