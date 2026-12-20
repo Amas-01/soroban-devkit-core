@@ -19,6 +19,8 @@ export class EventDecoder {
   /**
    * Decode a single ContractEvent.
    * Returns a new event object — does not mutate the input.
+   *
+   * @returns A copy of the event with `decodedTopics` and `decodedData` set.
    */
   decode(event: ContractEvent): ContractEvent {
     return {
@@ -30,6 +32,8 @@ export class EventDecoder {
 
   /**
    * Decode an array of ContractEvents.
+   *
+   * @returns Decoded copies of the events, in input order.
    */
   decodeMany(events: ContractEvent[]): ContractEvent[] {
     return events.map((e) => this.decode(e));
@@ -38,6 +42,8 @@ export class EventDecoder {
   /**
    * Decode an array of base64 XDR topic strings into plain values.
    * Returns "[decode error]" for any topic that cannot be decoded.
+   *
+   * @returns One decoded value per topic, in input order.
    */
   decodeTopics(topics: string[]): unknown[] {
     return topics.map((topic) => this.decodeBase64ScVal(topic));
@@ -45,6 +51,8 @@ export class EventDecoder {
 
   /**
    * Decode a single base64 XDR data string into a plain value.
+   *
+   * @returns The decoded value, or "[decode error]" if the XDR cannot be read.
    */
   decodeData(data: string): unknown {
     return this.decodeBase64ScVal(data);
@@ -67,6 +75,9 @@ export class EventDecoder {
    * Same type mapping as decodeData/decodeTopics, for callers that already
    * have an xdr.ScVal (e.g. a simulation's return value) rather than a
    * base64 string. Public so it can be reused outside EventDecoder.
+   *
+   * @returns The plain JavaScript value: 64-bit and wider integers as strings, bytes as
+   * hex, vectors as arrays, maps as objects, and "[unsupported: name]" for other types.
    */
   scValToJs(val: xdr.ScVal): unknown {
     const type = val.switch();
