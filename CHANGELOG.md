@@ -12,6 +12,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `SimulationResult.latestLedger` — the ledger sequence the RPC reported for the simulation, on successful, failed and restore-required results alike, so a caller debugging stale state no longer has to dig through the untyped `rawResult`.
 - `ContractMonitor`'s `eventFilter` option now accepts `string | string[]`, matching `contractIds`' own array support — watching several event names at once no longer requires running several separate `ContractMonitor` instances. `buildEventFilters()` builds one `topics` entry per name (the RPC ORs entries together); verified live by emitting six differently-named events in one transaction and confirming a two-name filter matches exactly those two.
 - A live reachability test for `futurenet`'s default `rpcUrl`, matching the one `mainnet` already had — nothing ever actually called futurenet's RPC endpoint (testnet is exercised constantly by `simulator.test.ts`/`monitor.test.ts`; mainnet got its own check after the bug below), so it was just as able to silently go stale with nothing here to catch it.
 - `ContractSimulator`, `EventDecoder`, `ContractMonitor` — the initial scaffold.

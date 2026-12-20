@@ -115,6 +115,13 @@ export interface SimulationResult {
    * library's simulate-only scope.
    */
   restoreFee?: string;
+  /**
+   * Sequence of the latest ledger known to the RPC node when it ran this
+   * simulation — the ledger state the result reflects. Useful for debugging
+   * stale-state issues. Undefined when no simulation response was received
+   * (e.g. the account lookup or the RPC request itself failed).
+   */
+  latestLedger?: number;
   /** Raw RPC response for advanced use cases */
   rawResult?: unknown;
 }

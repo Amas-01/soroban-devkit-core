@@ -1,4 +1,5 @@
 import { xdr, SorobanDataBuilder } from "@stellar/stellar-sdk";
+import { ArgEncoder } from "../src/encoder";
 import { ContractSimulator } from "../src/simulator";
 import { NETWORK_CONFIGS, SimulationResult, SimulationCall } from "../src/types";
 
@@ -361,6 +362,68 @@ describe("ContractSimulator — additional edge cases", () => {
       const sim = new ContractSimulator("testnet");
       expect(sim.normalizeSimulationError("insufficient funds").needsRestore).toBeUndefined();
     });
+  });
+
+  describe("latestLedger", () => {
+    it("surfaces the ledger sequence of a successful simulation", () => {
+      const sim = new ContractSimulator("testnet");
+      const response = {
+        id: "1",
+        latestLedger: 12345,
+        events: [],
+        _parsed: true,
+        transactionData: new SorobanDataBuilder().setResources(1000, 200, 300),
+        minResourceFee: "999999",
+      } as unknown as import("@stellar/stellar-sdk").rpc.Api.SimulateTransactionSuccessResponse;
+
+      expect(sim.normalizeSuccessResponse(response).latestLedger).toBe(12345);
+    });
+
+    it("surfaces the ledger sequence when a restore is required", () => {
+      const sim = new ContractSimulator("testnet");
+      const response = {
+        id: "1",
+        latestLedger: 12345,
+        events: [],
+        _parsed: true,
+        transactionData: new SorobanDataBuilder(),
+        minResourceFee: "999999",
+        restorePreamble: {
+          minResourceFee: "555555",
+          transactionData: new SorobanDataBuilder(),
+        },
+      } as unknown as import("@stellar/stellar-sdk").rpc.Api.SimulateTransactionRestoreResponse;
+
+      expect(sim.normalizeRestoreResponse(response).latestLedger).toBe(12345);
+    });
+
+    it("surfaces the ledger sequence when the simulation itself failed", () => {
+      const sim = new ContractSimulator("testnet");
+      expect(sim.normalizeSimulationError("host trap", 12345).latestLedger).toBe(12345);
+    });
+
+    it("is undefined when no simulation response was received", () => {
+      const sim = new ContractSimulator("testnet");
+      expect(sim.normalizeSimulationError("network down").latestLedger).toBeUndefined();
+    });
+
+    it("matches the raw RPC response of a real testnet simulation", async () => {
+      // Same live token deployment and holder as examples/walkthrough.js.
+      const token = "CCIHBZTH725SORDJYCH74HKP7GSSC52S6JT3BNH2JEQDLAKY5UXUSXST";
+      const holder = "GC3BJ52UL6CBAJBSZRX5DIPHXUW6OGJFVWMQKV3GLBMXHEZ66BWLXZN6";
+      const sim = new ContractSimulator("testnet");
+
+      const result = await sim.simulate(
+        token,
+        "balance",
+        new ArgEncoder().encodeArgs([holder]),
+        holder
+      );
+
+      expect(result.error).toBeUndefined();
+      expect(result.latestLedger).toBeGreaterThan(0);
+      expect(result.latestLedger).toBe((result.rawResult as { latestLedger: number }).latestLedger);
+    }, 15000);
   });
 
   describe("simulateSequence", () => {

@@ -165,6 +165,8 @@ const args = encoder.encodeArgs(["GABC...", "1000000", true]);
 | `simulate(contractId, method, args, caller)` | Simulate a contract call and return a `SimulationResult` — on success, `returnValue` holds the invocation's decoded return value (same type mapping as `EventDecoder`), not just cost/footprint |
 | `simulateSequence(calls, options?)` | Simulate several independent calls in order; stops at the first failure unless `{ stopOnFailure: false }` |
 
+`latestLedger` on the result is the ledger sequence the RPC node reported for the simulation, useful when debugging stale state. It is `undefined` if no simulation response was received.
+
 If a call would only succeed after archived contract data is restored, `success` is `false` but `needsRestore` is `true` and `restoreFee` holds the stroops fee for the required `RestoreFootprintOp` — distinguishing this from an ordinary failure with no recovery path:
 
 ```ts
