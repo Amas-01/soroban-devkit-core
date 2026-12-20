@@ -85,6 +85,20 @@ describe("BindingGenerator.buildBindings", () => {
     expect(content).toContain("DO NOT EDIT MANUALLY");
   });
 
+  it("handles a contract spec with zero functions gracefully, producing a minimal valid binding file", () => {
+    // An edge-case spec with no invokable functions is still a valid spec
+    // shape. The generator must not crash and must emit a complete class
+    // with no methods — a minimal file that still compiles.
+    let content = "";
+    expect(() => {
+      content = generator.buildBindings("CCNGT...", []);
+    }).not.toThrow();
+    expect(content).toContain("export const CONTRACT_ID = \"CCNGT...\";");
+    expect(content).toContain("export class GeneratedContract {");
+    expect(content).toContain("constructor(network: Network | NetworkConfig, contractId: string = CONTRACT_ID)");
+    expect(content.trimEnd().endsWith("}")).toBe(true);
+  });
+
   it("generates a method with typed parameters for a function with inputs", () => {
     const spec = func("transfer", [
       input("from", xdr.ScSpecTypeDef.scSpecTypeAddress()),
