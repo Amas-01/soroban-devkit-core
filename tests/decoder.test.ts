@@ -401,3 +401,31 @@ describe("EventDecoder — type-guard integration", () => {
     expect(isDecodedNumber(result.decodedData)).toBe(true);
   });
 });
+
+describe("EventDecoder deeply nested values", () => {
+  it("decodes a Vec of Vec of Map at every level", () => {
+    const entry = (key: string, val: xdr.ScVal) =>
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(key), val });
+    const nested = xdr.ScVal.scvVec([
+      xdr.ScVal.scvVec([
+        xdr.ScVal.scvMap([
+          entry("amount", xdr.ScVal.scvU32(7)),
+          entry("ok", xdr.ScVal.scvBool(true)),
+        ]),
+      ]),
+      xdr.ScVal.scvVec([
+        xdr.ScVal.scvMap([
+          entry("tags", xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("a"), xdr.ScVal.scvVoid()])),
+        ]),
+        xdr.ScVal.scvMap([]),
+      ]),
+      xdr.ScVal.scvVec([]),
+    ]);
+
+    expect(new EventDecoder().decodeData(nested.toXDR("base64"))).toEqual([
+      [{ amount: 7, ok: true }],
+      [{ tags: ["a", null] }, {}],
+      [],
+    ]);
+  });
+});
