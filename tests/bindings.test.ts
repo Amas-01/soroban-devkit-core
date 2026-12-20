@@ -563,3 +563,55 @@ describe("BindingGenerator union string-literal type generation", () => {
     expect(content).toContain(`export type Flag = "On";`);
   });
 });
+
+describe("BindingGenerator determinism", () => {
+  // Built from scratch per call, like re-reading an unchanged on-chain spec.
+  function generateOnce(): string {
+    const generator = new BindingGenerator({
+      contractId: "CB5YCY5CYLNO3PTH3OXQKKT6XFXTSNIOYSC5B65XE4ZZE6MVIWGD2LNH",
+      outputDir: "/tmp/does-not-matter",
+      network: "testnet",
+    });
+    const config = new xdr.ScSpecUdtStructV0({
+      doc: "",
+      lib: "",
+      name: "Config",
+      fields: [
+        new xdr.ScSpecUdtStructFieldV0({
+          doc: "",
+          name: "threshold",
+          type: xdr.ScSpecTypeDef.scSpecTypeU32(),
+        }),
+      ],
+    });
+    const configType = xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: "Config" }));
+    return generator.buildBindings(
+      "CCNGT...",
+      [
+        func("get_admin", [], [xdr.ScSpecTypeDef.scSpecTypeAddress()]),
+        func("configure", [
+          input("config", configType),
+          input("deadline", xdr.ScSpecTypeDef.scSpecTypeTimepoint()),
+        ]),
+      ],
+      [config]
+    );
+  }
+
+  it("produces byte-identical output when regenerating an unchanged contract", () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date("2024-01-01T00:00:00Z"));
+      const first = generateOnce();
+      // A later run must not differ either, e.g. through an embedded timestamp.
+      jest.setSystemTime(new Date("2025-06-15T12:34:56Z"));
+      const second = generateOnce();
+
+      expect(first).toContain("export interface Config");
+      expect(first).toContain("async configure(");
+      expect(Buffer.from(second).equals(Buffer.from(first))).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

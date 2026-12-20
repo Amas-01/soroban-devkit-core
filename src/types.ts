@@ -14,7 +14,19 @@ export interface NetworkConfig {
   network: Network;
   /** Soroban RPC endpoint URL */
   rpcUrl: string;
-  /** Stellar network passphrase used when signing transactions */
+  /**
+   * Stellar network passphrase used when signing transactions.
+   *
+   * Must match the network's passphrase exactly, including casing, spacing
+   * and punctuation. The network ID is the SHA-256 hash of this string, and
+   * that ID is part of what gets signed, so a trailing space or one
+   * wrong-case letter produces a different network context and signatures
+   * the intended network rejects.
+   *
+   * Nothing here trims or validates the value, and simulating doesn't catch a
+   * mismatch: the passphrase isn't part of the transaction envelope sent to
+   * the RPC. Prefer copying from `NETWORK_CONFIGS` over retyping it.
+   */
   networkPassphrase: string;
   /** Extra HTTP headers sent with every RPC request — e.g. an API key for a paid provider */
   headers?: Record<string, string>;
