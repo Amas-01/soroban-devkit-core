@@ -1,11 +1,15 @@
 import { xdr } from "@stellar/stellar-sdk";
 import { ContractMonitor } from "../src/monitor";
-import { ContractEvent } from "../src/types";
+import { ContractEvent, Network } from "../src/types";
 
 describe("ContractMonitor", () => {
   describe("constructor", () => {
     it("accepts a network name string", () => {
       expect(() => new ContractMonitor("testnet")).not.toThrow();
+    });
+
+    it.each(["testnett", "toString"])("rejects the unknown network name %s", (name) => {
+      expect(() => new ContractMonitor(name as Network)).toThrow(`Unknown network "${name}"`);
     });
 
     it("accepts a custom NetworkConfig object", () => {

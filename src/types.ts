@@ -1,6 +1,6 @@
 /**
  * Shared types and network configuration for soroban-devkit-core.
- * No logic lives here — only type definitions and constants.
+ * Type definitions, constants and the lookup from a network name to its config.
  */
 
 import { xdr } from "@stellar/stellar-sdk";
@@ -43,6 +43,21 @@ export const NETWORK_CONFIGS: Record<Network, NetworkConfig> = {
     networkPassphrase: "Standalone Network ; February 2017",
   },
 };
+
+/**
+ * Resolve a network name to its pre-configured settings, or return a custom
+ * config unchanged. Throws for an unknown name, which plain JavaScript callers
+ * and unchecked input can pass despite the `Network` type.
+ */
+export function resolveNetworkConfig(networkOrConfig: Network | NetworkConfig): NetworkConfig {
+  if (typeof networkOrConfig !== "string") return networkOrConfig;
+  if (!Object.prototype.hasOwnProperty.call(NETWORK_CONFIGS, networkOrConfig)) {
+    throw new Error(
+      `Unknown network "${networkOrConfig}". Expected one of: ${Object.keys(NETWORK_CONFIGS).join(", ")}.`
+    );
+  }
+  return NETWORK_CONFIGS[networkOrConfig];
+}
 
 /** A normalized Soroban contract event */
 export interface ContractEvent {

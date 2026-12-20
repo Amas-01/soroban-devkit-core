@@ -1,5 +1,5 @@
 import { rpc, xdr } from "@stellar/stellar-sdk";
-import { ContractEvent, Network, NETWORK_CONFIGS, NetworkConfig } from "./types";
+import { ContractEvent, Network, NetworkConfig, resolveNetworkConfig } from "./types";
 import { EventDecoder } from "./decoder";
 
 export interface MonitorOptions {
@@ -62,8 +62,7 @@ export class ContractMonitor {
   private lastIntervalMs?: number;
 
   constructor(networkOrConfig: Network | NetworkConfig) {
-    const config =
-      typeof networkOrConfig === "string" ? NETWORK_CONFIGS[networkOrConfig] : networkOrConfig;
+    const config = resolveNetworkConfig(networkOrConfig);
 
     this.server = new rpc.Server(config.rpcUrl, {
       allowHttp: config.network === "local",

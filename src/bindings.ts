@@ -2,7 +2,7 @@ import { xdr } from "@stellar/stellar-sdk";
 import { Client } from "@stellar/stellar-sdk/contract";
 import * as fs from "fs";
 import * as path from "path";
-import { BindingGeneratorOptions, NETWORK_CONFIGS } from "./types";
+import { BindingGeneratorOptions, resolveNetworkConfig } from "./types";
 
 /** Accepted spec entry shapes passed to buildBindings() alongside function specs. */
 export type ScSpecEntry = xdr.ScSpecUdtStructV0 | xdr.ScSpecUdtUnionV0;
@@ -38,6 +38,7 @@ export class BindingGenerator {
   private options: BindingGeneratorOptions;
 
   constructor(options: BindingGeneratorOptions) {
+    resolveNetworkConfig(options.network);
     this.options = options;
   }
 
@@ -45,10 +46,7 @@ export class BindingGenerator {
    * Fetch the contract's spec from the network and generate TypeScript bindings.
    */
   async generate(): Promise<string> {
-    const config =
-      typeof this.options.network === "string"
-        ? NETWORK_CONFIGS[this.options.network]
-        : this.options.network;
+    const config = resolveNetworkConfig(this.options.network);
     const client = await Client.from({
       contractId: this.options.contractId,
       networkPassphrase: config.networkPassphrase,
