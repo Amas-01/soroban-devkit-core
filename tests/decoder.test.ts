@@ -429,3 +429,35 @@ describe("EventDecoder deeply nested values", () => {
     ]);
   });
 });
+
+describe("EventDecoder.scValToJs purity", () => {
+  it("decodes the same ScVal twice to identical results without mutating it", () => {
+    const entry = (key: string, val: xdr.ScVal) =>
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(key), val });
+    const val = xdr.ScVal.scvMap([
+      entry(
+        "amount",
+        xdr.ScVal.scvI128(
+          new xdr.Int128Parts({ hi: xdr.Int64.fromString("-1"), lo: xdr.Uint64.fromString("5") })
+        )
+      ),
+      entry("hash", xdr.ScVal.scvBytes(Buffer.from("deadbeef", "hex"))),
+      entry("memo", xdr.ScVal.scvString(Buffer.from("hello"))),
+      entry("tags", xdr.ScVal.scvVec([xdr.ScVal.scvU32(1), xdr.ScVal.scvVoid()])),
+    ]);
+    const before = val.toXDR("base64");
+    const decoder = new EventDecoder();
+
+    const first = decoder.scValToJs(val);
+    const second = decoder.scValToJs(val);
+
+    expect(first).toEqual({
+      amount: "-18446744073709551611",
+      hash: "deadbeef",
+      memo: "hello",
+      tags: [1, null],
+    });
+    expect(second).toEqual(first);
+    expect(val.toXDR("base64")).toBe(before);
+  });
+});
