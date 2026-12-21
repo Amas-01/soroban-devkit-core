@@ -471,6 +471,13 @@ describe("EventDecoder — ArgEncoder round trips", () => {
     expect(result.decodedTopics).toEqual(["340282366920938463463374607431768211455"]);
     expect(result.decodedData).toBe("340282366920938463463374607431768211455");
   });
+
+  it("round-trips a $i64 value encoded by ArgEncoder through EventDecoder", () => {
+    const encoded = new ArgEncoder().encode({ $i64: "-9223372036854775808" }).toXDR("base64");
+    const result = new EventDecoder().decode(makeEvent([encoded], encoded));
+    expect(result.decodedTopics).toEqual(["-9223372036854775808"]);
+    expect(result.decodedData).toBe("-9223372036854775808");
+  });
 });
 
 describe("EventDecoder — type-guard integration", () => {
