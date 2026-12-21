@@ -1,4 +1,7 @@
+import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
+import * as ts from "typescript";
 import { xdr } from "@stellar/stellar-sdk";
 import { BindingGenerator } from "../src/bindings";
 import { Network } from "../src/types";
@@ -814,4 +817,150 @@ describe("BindingGenerator determinism", () => {
       jest.useRealTimers();
     }
   });
+});
+
+// ---------------------------------------------------------------------------
+// Issue #119 — generated names vs reserved TS/JS words
+// ---------------------------------------------------------------------------
+
+describe("BindingGenerator reserved-word names (issue #119)", () => {
+  const generator = new BindingGenerator({
+    contractId: "CB5YCY5CYLNO3PTH3OXQKKT6XFXTSNIOYSC5B65XE4ZZE6MVIWGD2LNH",
+    outputDir: "/tmp/does-not-matter",
+    network: "testnet",
+  });
+  const u32 = xdr.ScSpecTypeDef.scSpecTypeU32();
+
+  function udt(name: string): xdr.ScSpecTypeDef {
+    return xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name }));
+  }
+
+  function struct(name: string): xdr.ScSpecUdtStructV0 {
+    return new xdr.ScSpecUdtStructV0({
+      doc: "",
+      lib: "",
+      name,
+      fields: [new xdr.ScSpecUdtStructFieldV0({ doc: "", name: "value", type: u32 })],
+    });
+  }
+
+  function tagUnion(name: string): xdr.ScSpecUdtUnionV0 {
+    const on = xdr.ScSpecUdtUnionCaseV0.scSpecUdtUnionCaseVoidV0(
+      new xdr.ScSpecUdtUnionCaseVoidV0({ doc: "", name: "On" })
+    );
+    return new xdr.ScSpecUdtUnionV0({ doc: "", lib: "", name, cases: [on] });
+  }
+
+  /** Syntax errors only — fast, no type information needed. */
+  function syntaxErrors(source: string): string[] {
+    const { diagnostics = [] } = ts.transpileModule(source, { reportDiagnostics: true });
+    return diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+  }
+
+  /**
+   * Full type-check of a generated file against this repo's real src/, the
+   * way a consumer's compiler would see it. Catches what a syntax-only pass
+   * can't, e.g. `interface string` or a name clashing with an import.
+   */
+  function typeErrors(source: string): string[] {
+    const repoRoot = path.resolve(__dirname, "..");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "devkit-bindings-"));
+    const file = path.join(dir, "generated.ts");
+    fs.writeFileSync(file, source);
+    try {
+      const { config } = ts.readConfigFile(path.join(repoRoot, "tsconfig.json"), ts.sys.readFile);
+      const { options } = ts.parseJsonConfigFileContent(config, ts.sys, repoRoot);
+      const program = ts.createProgram([file], {
+        ...options,
+        noEmit: true,
+        rootDir: undefined,
+        baseUrl: repoRoot,
+        paths: { "@soroban-devkit/core": [path.join(repoRoot, "src/index.ts")] },
+      });
+      return ts
+        .getPreEmitDiagnostics(program)
+        .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("always names the generated class GeneratedContract — nothing from the contract feeds into it", () => {
+    // The class name is a constant, not derived from the contract ID or any
+    // spec name, so no contract can make it a reserved word.
+    const content = generator.buildBindings(
+      "CDZNH3VIJXIFINLQFUVU7NLUPSMRX7C6YHWRLOKWW2OC6BWBGOPOAFJE",
+      [func("class", [input("x", u32)])],
+      [struct("delete")]
+    );
+
+    expect(content.match(/export class (\S+)/g)).toEqual(["export class GeneratedContract"]);
+  });
+
+  it("renames a parameter whose name is a reserved word, so the method still parses", () => {
+    // Legal Rust identifiers that are reserved in strict-mode JS/TS.
+    const reserved = ["new", "default", "class", "function", "delete", "switch", "var", "static"];
+    const content = generator.buildBindings("CCNGT...", [
+      func(
+        "configure",
+        reserved.map((name) => input(name, u32))
+      ),
+    ]);
+
+    expect(syntaxErrors(content)).toEqual([]);
+    expect(content).toContain("new_: number");
+    expect(content).toContain("{ $u32: new_ }");
+    // The on-chain function name is still what gets simulated.
+    expect(content).toContain('"configure",');
+  });
+
+  it("doesn't let a renamed parameter collide with another parameter that already has that name", () => {
+    const content = generator.buildBindings("CCNGT...", [
+      func("f", [input("new", u32), input("new_", u32)]),
+    ]);
+
+    expect(syntaxErrors(content)).toEqual([]);
+    expect(content).toContain("async f(new__: number, new_: number, callerAddress: string)");
+  });
+
+  it("renames a struct or union whose name is a reserved word, and every reference to it", () => {
+    const content = generator.buildBindings(
+      "CCNGT...",
+      [func("f", [input("a", udt("class")), input("b", udt("delete"))])],
+      [struct("class"), tagUnion("delete")]
+    );
+
+    expect(syntaxErrors(content)).toEqual([]);
+    expect(content).toContain("export interface class_ {");
+    expect(content).toContain('export type delete_ = "On";');
+    expect(content).toContain("a: class_, b: delete_");
+  });
+
+  it("renames a method whose name would clash with the generated class's own members", () => {
+    const content = generator.buildBindings("CCNGT...", [
+      func("constructor", []),
+      func("encoder", []),
+    ]);
+
+    expect(content).toContain("async constructor_(callerAddress: string)");
+    expect(content).toContain("async encoder_(callerAddress: string)");
+    // The real on-chain names are still what gets simulated.
+    expect(content).toContain('"constructor",');
+    expect(content).toContain('"encoder",');
+  });
+
+  it("generates bindings that type-check even when every name in the spec is a collision", () => {
+    const content = generator.buildBindings(
+      "CCNGT...",
+      [
+        func("constructor", [input("new", udt("string"))]),
+        func("simulator", [input("default", udt("Network"))]),
+        func("contractId", [input("class", udt("delete"))]),
+        func("encoder", [input("eval", u32), input("arguments", u32)]),
+      ],
+      [struct("string"), struct("Network"), tagUnion("delete")]
+    );
+
+    expect(typeErrors(content)).toEqual([]);
+  }, 30000);
 });

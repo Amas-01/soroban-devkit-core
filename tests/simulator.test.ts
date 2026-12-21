@@ -1,4 +1,4 @@
-import { rpc, xdr, SorobanDataBuilder } from "@stellar/stellar-sdk";
+import { rpc, xdr, Address, SorobanDataBuilder } from "@stellar/stellar-sdk";
 import { ArgEncoder } from "../src/encoder";
 import { ContractSimulator } from "../src/simulator";
 import { NETWORK_CONFIGS, SimulationResult, SimulationCall } from "../src/types";
@@ -578,4 +578,108 @@ describe("ContractSimulator — additional edge cases", () => {
       expect(await sim.simulateSequence([])).toEqual([]);
     });
   });
+});
+
+describe("ContractSimulator — Vec arguments (issue #118)", () => {
+  // multisig.initialize(signers: Vec<Address>, threshold: u32) from
+  // soroban-devkit-contract, live on testnet (see that repo's ADDRESSES.md).
+  // It's the only function across this project's deployed contracts that
+  // takes a Vec argument.
+  const MULTISIG = "CDZNH3VIJXIFINLQFUVU7NLUPSMRX7C6YHWRLOKWW2OC6BWBGOPOAFJE";
+  const SIGNER_A = "GC3BJ52UL6CBAJBSZRX5DIPHXUW6OGJFVWMQKV3GLBMXHEZ66BWLXZN6"; // the deployer, a real account
+  const SIGNER_B = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("sends a Vec<Address> argument to the RPC intact, element by element and in order", async () => {
+    jest
+      .spyOn(rpc.Server.prototype, "getAccount")
+      .mockResolvedValue({ sequenceNumber: () => "1" } as never);
+    const simulateTransaction = jest
+      .spyOn(rpc.Server.prototype, "simulateTransaction")
+      .mockResolvedValue({ latestLedger: 5, minResourceFee: "100" } as never);
+
+    const args = new ArgEncoder().encodeArgs([[SIGNER_A, SIGNER_B], { $u32: 1 }]);
+    const result = await new ContractSimulator("testnet").simulate(
+      MULTISIG,
+      "initialize",
+      args,
+      SIGNER_A
+    );
+    expect(result.success).toBe(true);
+
+    expect(simulateTransaction).toHaveBeenCalledTimes(1);
+    const tx = simulateTransaction.mock.calls[0][0] as import("@stellar/stellar-sdk").Transaction;
+    const invocation = tx.operations[0] as unknown as { func: xdr.HostFunction };
+    const sentArgs = invocation.func.invokeContract().args();
+
+    expect(sentArgs).toHaveLength(2);
+    expect(sentArgs[0].switch()).toBe(xdr.ScValType.scvVec());
+    const sentSigners = sentArgs[0].vec() ?? [];
+    expect(sentSigners.map((v) => Address.fromScVal(v).toString())).toEqual([SIGNER_A, SIGNER_B]);
+    expect(sentArgs[1].switch()).toBe(xdr.ScValType.scvU32());
+    expect(sentArgs[1].u32()).toBe(1);
+  });
+
+  it("decodes a Vec return value into a plain array", async () => {
+    jest
+      .spyOn(rpc.Server.prototype, "getAccount")
+      .mockResolvedValue({ sequenceNumber: () => "1" } as never);
+    jest.spyOn(rpc.Server.prototype, "simulateTransaction").mockResolvedValue({
+      id: "1",
+      latestLedger: 5,
+      events: [],
+      _parsed: true,
+      transactionData: new SorobanDataBuilder(),
+      minResourceFee: "100",
+      result: {
+        auth: [],
+        retval: xdr.ScVal.scvVec([
+          new Address(SIGNER_A).toScVal(),
+          new Address(SIGNER_B).toScVal(),
+        ]),
+      },
+    } as never);
+
+    const result = await new ContractSimulator("testnet").simulate(
+      MULTISIG,
+      "initialize",
+      new ArgEncoder().encodeArgs([[SIGNER_A, SIGNER_B], { $u32: 1 }]),
+      SIGNER_A
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.returnValue).toEqual([SIGNER_A, SIGNER_B]);
+  });
+
+  it("gets a real Vec<Address> call through to the deployed contract's own logic on testnet", async () => {
+    // The live multisig is already initialized, so the furthest a correct
+    // call can get is the contract's own AlreadyInitialized check —
+    // MultisigError::AlreadyInitialized = 1, surfaced as Error(Contract, #1).
+    // Reaching it means the host accepted `signers` as a Vec and `threshold`
+    // as a u32 and ran the function body. A call whose Vec argument didn't
+    // arrive as a Vec never gets that far: verified live, a scalar in its
+    // place fails earlier with Error(WasmVm, InvalidAction), and a dropped
+    // argument with Error(WasmVm, UnexpectedSize).
+    const sim = new ContractSimulator("testnet");
+    const result = await sim.simulate(
+      MULTISIG,
+      "initialize",
+      new ArgEncoder().encodeArgs([[SIGNER_A, SIGNER_B], { $u32: 1 }]),
+      SIGNER_A
+    );
+
+    expect(result.error).toContain("Error(Contract, #1)");
+    expect(result.success).toBe(false);
+    expect(result.latestLedger).toBeGreaterThan(0);
+
+    const notAVec = await sim.simulate(
+      MULTISIG,
+      "initialize",
+      [xdr.ScVal.scvU32(5), xdr.ScVal.scvU32(1)],
+      SIGNER_A
+    );
+    expect(notAVec.success).toBe(false);
+    expect(notAVec.error).not.toContain("Error(Contract, #1)");
+  }, 30000);
 });

@@ -87,6 +87,31 @@ describe("EventDecoder", () => {
       expect(result.decodedTopics?.[0]).toBe("[decode error]");
     });
 
+    it("decodes an event whose topics array is just the event name (issue #121)", () => {
+      // An event published with only its name as a topic — e.g.
+      // `env.events().publish((symbol_short!("paused"),), data)` — arrives
+      // with a one-element topics array. Nothing about it is special-cased,
+      // so it must decode like any other: exactly one topic, the payload
+      // intact, every other field carried over.
+      const PAUSER = "GACP4WS6CA6GPH7NWEPY6AKRTNQSRAL7KB2SDYEKNN7YMMCYGKKI2HE4";
+      const event = makeEvent(
+        [makeSymbolXdr("paused")],
+        makeMapXdr([
+          ["by", Address.fromString(PAUSER).toScVal()],
+          ["ledger", xdr.ScVal.scvU32(42)],
+        ])
+      );
+
+      const result = decoder.decode(event);
+
+      expect(result.decodedTopics).toEqual(["paused"]);
+      expect(result.decodedData).toEqual({ by: PAUSER, ledger: 42 });
+      expect(result.topics).toEqual(event.topics);
+      expect(result.data).toBe(event.data);
+      expect(result.contractId).toBe(event.contractId);
+      expect(decoder.decodeMany([event])[0].decodedTopics).toEqual(["paused"]);
+    });
+
     it("returns empty array for empty topics", () => {
       const event = makeEvent([], makeVoidXdr());
       const result = decoder.decode(event);

@@ -1,5 +1,8 @@
+import * as path from "path";
+import * as ts from "typescript";
 import { rpc } from "@stellar/stellar-sdk";
 import { NETWORK_CONFIGS, Network } from "../src/types";
+import { EXPECTED_NETWORKS } from "./network-type-drift";
 
 describe("NETWORK_CONFIGS", () => {
   const networks: Network[] = ["mainnet", "testnet", "futurenet", "local"];
@@ -70,4 +73,30 @@ describe("NETWORK_CONFIGS", () => {
     const health = await server.getHealth();
     expect(health.status).toBe("healthy");
   }, 15000);
+});
+
+describe("Network type and NETWORK_CONFIGS stay in sync (issue #120)", () => {
+  it("NETWORK_CONFIGS has exactly the expected networks as keys at runtime", () => {
+    expect(Object.keys(NETWORK_CONFIGS).sort()).toEqual([...EXPECTED_NETWORKS].sort());
+  });
+
+  it("the Network union and NETWORK_CONFIGS' keys type-check as exactly the expected networks", () => {
+    // ts-jest only transpiles here and `npm run build` skips tests/, so the
+    // compile-time assertions in network-type-drift.ts would never actually
+    // be checked without running the compiler on that file directly.
+    const repoRoot = path.resolve(__dirname, "..");
+    const configPath = path.join(repoRoot, "tsconfig.json");
+    const { config } = ts.readConfigFile(configPath, ts.sys.readFile);
+    const { options } = ts.parseJsonConfigFileContent(config, ts.sys, repoRoot);
+    const program = ts.createProgram([path.join(__dirname, "network-type-drift.ts")], {
+      ...options,
+      noEmit: true,
+      rootDir: repoRoot,
+    });
+
+    const errors = ts
+      .getPreEmitDiagnostics(program)
+      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+    expect(errors).toEqual([]);
+  }, 30000);
 });

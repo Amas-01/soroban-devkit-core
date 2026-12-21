@@ -4,6 +4,105 @@ import * as fs from "fs";
 import * as path from "path";
 import { BindingGeneratorOptions, resolveNetworkConfig } from "./types";
 
+/**
+ * Words that can't name a parameter or a type in a strict-mode ES module
+ * (generated bindings are one). Each is a legal Rust identifier, so a
+ * contract spec can carry any of them as a parameter, struct or union name.
+ * Rust keywords that are also reserved here (e.g. `const`, `enum`) are kept
+ * for completeness even though a contract can't produce them.
+ */
+const RESERVED_WORDS = new Set([
+  "arguments",
+  "await",
+  "break",
+  "case",
+  "catch",
+  "class",
+  "const",
+  "continue",
+  "debugger",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "enum",
+  "eval",
+  "export",
+  "extends",
+  "false",
+  "finally",
+  "for",
+  "function",
+  "if",
+  "implements",
+  "import",
+  "in",
+  "instanceof",
+  "interface",
+  "let",
+  "new",
+  "null",
+  "package",
+  "private",
+  "protected",
+  "public",
+  "return",
+  "static",
+  "super",
+  "switch",
+  "this",
+  "throw",
+  "true",
+  "try",
+  "typeof",
+  "var",
+  "void",
+  "while",
+  "with",
+  "yield",
+]);
+
+/**
+ * Names a generated interface or type alias can't take: TypeScript's
+ * built-in type names, plus every name the generated file itself already
+ * declares or imports.
+ */
+const RESERVED_TYPE_NAMES = new Set([
+  "any",
+  "bigint",
+  "boolean",
+  "never",
+  "number",
+  "object",
+  "string",
+  "symbol",
+  "undefined",
+  "unknown",
+  "GeneratedContract",
+  "ContractSimulator",
+  "ArgEncoder",
+  "SimulationResult",
+  "Network",
+  "NetworkConfig",
+]);
+
+/**
+ * Method names that would clash with the generated class's own members: a
+ * method called `constructor` would be parsed as an (async, so invalid)
+ * constructor, and the rest are its private fields.
+ */
+const RESERVED_METHOD_NAMES = new Set(["constructor", "simulator", "encoder", "contractId"]);
+
+/**
+ * Append `_` to `name` until it's neither reserved nor already taken.
+ */
+function safeName(name: string, reserved: Set<string>, taken: Set<string> = new Set()): string {
+  if (!reserved.has(name)) return name;
+  let candidate = `${name}_`;
+  while (reserved.has(candidate) || taken.has(candidate)) candidate += "_";
+  return candidate;
+}
+
 /** Accepted spec entry shapes passed to buildBindings() alongside function specs. */
 export type ScSpecEntry = xdr.ScSpecUdtStructV0 | xdr.ScSpecUdtUnionV0;
 
@@ -24,6 +123,16 @@ export type ScSpecEntry = xdr.ScSpecUdtStructV0 | xdr.ScSpecUdtUnionV0;
  * cases) -> string-literal union type; any other Udt, including one that is
  * part of a reference cycle or points at an unknown name -> any (its name is
  * kept in a comment).
+ *
+ * Reserved names: the class is always `GeneratedContract`, whatever the
+ * contract, so it can't collide with anything. Names that do come from the
+ * spec get a trailing `_` when they'd otherwise break the generated file: a
+ * parameter, struct or union named after a JS/TS reserved word (`new`,
+ * `default`, `class`, ...), a struct or union named after a built-in type or
+ * one of the file's own imports (`string`, `Network`, ...), and a function
+ * named after one of the class's own members (`constructor`, `encoder`, ...).
+ * Only the TypeScript identifier changes; the generated method still
+ * simulates the contract's real function name.
  *
  * @example
  * ```ts
@@ -124,6 +233,7 @@ ${methods ? "\n" + methods + "\n" : ""}}
    */
   private buildMethod(func: xdr.ScSpecFunctionV0, udtMap: Map<string, string> = new Map()): string {
     const name = func.name().toString();
+    const methodName = safeName(name, RESERVED_METHOD_NAMES);
     const inputs = func.inputs();
     const argNames = inputs.map((i) => i.name().toString());
 
@@ -135,12 +245,17 @@ ${methods ? "\n" + methods + "\n" : ""}}
       );
     }
 
-    const params = inputs.map((i) => `${i.name().toString()}: ${this.scSpecTypeToTs(i.type(), udtMap)}`);
+    const taken = new Set([...argNames, BindingGenerator.CALLER_PARAM]);
+    const paramNames = argNames.map((argName) => safeName(argName, RESERVED_WORDS, taken));
+
+    const params = inputs.map(
+      (i, idx) => `${paramNames[idx]}: ${this.scSpecTypeToTs(i.type(), udtMap)}`
+    );
     params.push(`${BindingGenerator.CALLER_PARAM}: string`);
 
-    const argExpressions = inputs.map((i) => this.argExpression(i.name().toString(), i.type()));
+    const argExpressions = inputs.map((i, idx) => this.argExpression(paramNames[idx], i.type()));
 
-    return `  async ${name}(${params.join(", ")}): Promise<SimulationResult> {
+    return `  async ${methodName}(${params.join(", ")}): Promise<SimulationResult> {
     return this.simulator.simulate(
       this.contractId,
       "${name}",
@@ -344,11 +459,21 @@ ${methods ? "\n" + methods + "\n" : ""}}
         entry instanceof xdr.ScSpecUdtStructV0
           ? this.resolveStructDependencies(entry, visit, resolved)
           : this.isTagOnlyUnion(entry);
-      if (generable) resolved.set(name, name);
+      if (generable) resolved.set(name, this.safeTypeName(name, byName));
     };
 
     byName.forEach((_, name) => visit(name));
     return resolved;
+  }
+
+  /**
+   * The TS name to emit for a UDT: its own name, unless that's reserved,
+   * in which case `_` is appended (more than once if the spec already has
+   * a UDT by that name).
+   */
+  private safeTypeName(name: string, byName: Map<string, ScSpecEntry>): string {
+    const reserved = new Set([...RESERVED_WORDS, ...RESERVED_TYPE_NAMES]);
+    return safeName(name, reserved, new Set(byName.keys()));
   }
 
   /**
@@ -405,7 +530,7 @@ ${methods ? "\n" + methods + "\n" : ""}}
       .map((entry) =>
         entry instanceof xdr.ScSpecUdtStructV0
           ? this.buildStructInterface(entry, udtMap)
-          : this.buildUnionType(entry)
+          : this.buildUnionType(entry, udtMap)
       );
   }
 
@@ -421,7 +546,7 @@ ${methods ? "\n" + methods + "\n" : ""}}
 
   /** Emit: export interface Name { field: Type; ... } */
   private buildStructInterface(entry: xdr.ScSpecUdtStructV0, udtMap: Map<string, string>): string {
-    const name = entry.name().toString();
+    const name = udtMap.get(entry.name().toString()) ?? entry.name().toString();
     const fields = entry
       .fields()
       .map((f) => `  ${f.name().toString()}: ${this.scSpecTypeToTs(f.type(), udtMap)};`)
@@ -430,8 +555,8 @@ ${methods ? "\n" + methods + "\n" : ""}}
   }
 
   /** Emit: export type Name = "CaseA" | "CaseB"; */
-  private buildUnionType(entry: xdr.ScSpecUdtUnionV0): string {
-    const name = entry.name().toString();
+  private buildUnionType(entry: xdr.ScSpecUdtUnionV0, udtMap: Map<string, string>): string {
+    const name = udtMap.get(entry.name().toString()) ?? entry.name().toString();
     const cases = entry
       .cases()
       .map((c) => `"${c.voidCase().name().toString()}"`)

@@ -209,6 +209,8 @@ If `pollingIntervalMs` is omitted, the interval isn't a fixed guess — each pol
 
 Generated calls automatically use `ArgEncoder`'s `$u32`/`$u64`/`$u128`/`$u256` hints for arguments the contract spec declares as unsigned — you don't need to wrap them yourself the way you would calling `ArgEncoder` directly.
 
+The generated class is always named `GeneratedContract`, so no contract can turn it into a reserved word. Names that do come from the contract spec get a trailing `_` when they would otherwise break the generated file: a parameter, struct or union named after a JS/TS reserved word (`new`, `default`, `class`, ...), a struct or union named after a built-in type or one of the file's own imports (`string`, `Network`, ...), and a function named after one of the class's own members (`constructor`, `encoder`, ...). Only the TypeScript name changes; the call still goes to the contract's real function.
+
 ### `ArgEncoder`
 
 | Method | Description |
