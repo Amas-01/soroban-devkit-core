@@ -293,7 +293,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup instructions, coding standards,
 
 ## Roadmap
 
-- [ ] Typed struct/union/enum bindings for `BindingGenerator` (currently maps to `any` — needs generating the UDT definitions themselves)
+- [x] Typed struct/union/enum bindings for `BindingGenerator`, including structs nested to any depth (data-carrying unions and cyclic references still map to `any`)
 - [ ] Transaction replay from historical ledger
 
 See [CHANGELOG.md](CHANGELOG.md) for what's actually shipped so far.

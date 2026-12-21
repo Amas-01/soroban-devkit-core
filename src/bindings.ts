@@ -19,9 +19,11 @@ export type ScSpecEntry = xdr.ScSpecUdtStructV0 | xdr.ScSpecUdtUnionV0;
  * U64/I64/U128/I128/U256/I256/Timepoint/Duration -> string; Address/
  * MuxedAddress/Symbol/String/Bytes/BytesN -> string; Vec<T> -> T[]; Option<T> ->
  * T | undefined; Map<K,V> -> Record<string, V>; Tuple -> a TS tuple;
- * Result<T,_> -> T; simple struct (all primitive fields) -> generated interface;
- * tag-only union (all void cases) -> string-literal union type;
- * other Udt -> any (its name is kept in a comment).
+ * Result<T,_> -> T; struct whose fields are all primitives or other generated
+ * UDTs (nested to any depth) -> generated interface; tag-only union (all void
+ * cases) -> string-literal union type; any other Udt, including one that is
+ * part of a reference cycle or points at an unknown name -> any (its name is
+ * kept in a comment).
  *
  * @example
  * ```ts
@@ -78,7 +80,7 @@ export class BindingGenerator {
     // Build a lookup from UDT name -> generated TS type name, for use in
     // scSpecTypeToTs when resolving Udt references in function signatures.
     const udtMap = this.buildUdtMap(udtEntries);
-    const udtDefs = this.buildUdtDefinitions(udtEntries);
+    const udtDefs = this.buildUdtDefinitions(udtEntries, udtMap);
 
     const methods = funcs.map((f) => this.buildMethod(f, udtMap)).join("\n\n");
     const udtBlock = udtDefs.length > 0 ? udtDefs.join("\n\n") + "\n\n" : "";
@@ -316,52 +318,95 @@ ${methods ? "\n" + methods + "\n" : ""}}
   /**
    * Build a map from UDT name -> TS type name for UDTs we can fully generate.
    *
-   * - Simple struct (all primitive fields): maps name -> interface name (same).
-   * - Tag-only union (all void cases): maps name -> type alias name (same).
-   * - Anything else: not included (falls back to `any` in scSpecTypeToTs).
+   * - Struct: included when every field is a primitive or a UDT that is
+   *   itself included (nested to any depth).
+   * - Tag-only union (all void cases): included.
+   * - Anything else — data-carrying union, reference to an unknown name, or
+   *   a member of a reference cycle — is left out and falls back to `any`
+   *   in scSpecTypeToTs.
+   *
+   * Depth-first with a visited set: each entry is expanded once, and an
+   * entry re-entered while still on the stack (a cycle) is simply not yet
+   * resolved, so its dependents fail instead of recursing forever.
+   * O(U + T) time and O(U) space for U entries and T total spec-type nodes.
    */
   private buildUdtMap(entries: ScSpecEntry[]): Map<string, string> {
-    const map = new Map<string, string>();
-    for (const entry of entries) {
-      if (entry instanceof xdr.ScSpecUdtStructV0) {
-        if (this.isSimpleStruct(entry)) {
-          const name = entry.name().toString();
-          map.set(name, name);
-        }
-      } else if (entry instanceof xdr.ScSpecUdtUnionV0) {
-        if (this.isTagOnlyUnion(entry)) {
-          const name = entry.name().toString();
-          map.set(name, name);
-        }
-      }
-    }
-    return map;
+    const byName = new Map(entries.map((e) => [e.name().toString(), e] as const));
+    const resolved = new Map<string, string>();
+    const visited = new Set<string>();
+
+    const visit = (name: string): void => {
+      const entry = byName.get(name);
+      if (!entry || visited.has(name)) return;
+      visited.add(name);
+
+      const generable =
+        entry instanceof xdr.ScSpecUdtStructV0
+          ? this.resolveStructDependencies(entry, visit, resolved)
+          : this.isTagOnlyUnion(entry);
+      if (generable) resolved.set(name, name);
+    };
+
+    byName.forEach((_, name) => visit(name));
+    return resolved;
   }
 
   /**
-   * Generate TypeScript interface/type definitions for supported UDTs.
+   * Visit every UDT a struct's fields reference, then report whether the
+   * struct is generable: all of them resolved, and no field is `unknown`.
    */
-  private buildUdtDefinitions(entries: ScSpecEntry[]): string[] {
-    const defs: string[] = [];
-    for (const entry of entries) {
-      if (entry instanceof xdr.ScSpecUdtStructV0 && this.isSimpleStruct(entry)) {
-        defs.push(this.buildStructInterface(entry));
-      } else if (entry instanceof xdr.ScSpecUdtUnionV0 && this.isTagOnlyUnion(entry)) {
-        defs.push(this.buildUnionType(entry));
-      }
-    }
-    return defs;
+  private resolveStructDependencies(
+    entry: xdr.ScSpecUdtStructV0,
+    visit: (name: string) => void,
+    resolved: Map<string, string>
+  ): boolean {
+    const fieldTypes = entry.fields().map((f) => f.type());
+    const refs = fieldTypes.flatMap((t) => this.collectUdtNames(t));
+    refs.forEach(visit);
+    return (
+      refs.every((name) => resolved.has(name)) &&
+      fieldTypes.every((t) => this.scSpecTypeToTs(t, resolved) !== "unknown")
+    );
   }
 
   /**
-   * A "simple struct" has only primitive-typed fields (no nested UDTs).
-   * Fields whose type maps to `any` or `unknown` are out of scope here.
+   * Names of every UDT a type refers to, through Option/Result/Vec/Map/Tuple.
+   * Walks exactly the positions scSpecTypeToTs renders (a Map's key and a
+   * Result's error type never appear in the output, so they aren't deps).
    */
-  private isSimpleStruct(entry: xdr.ScSpecUdtStructV0): boolean {
-    return entry.fields().every((f) => {
-      const ts = this.scSpecTypeToTs(f.type());
-      return !ts.startsWith("any") && ts !== "unknown";
-    });
+  private collectUdtNames(type: xdr.ScSpecTypeDef): string[] {
+    switch (type.switch()) {
+      case xdr.ScSpecType.scSpecTypeUdt():
+        return [type.udt().name().toString()];
+      case xdr.ScSpecType.scSpecTypeOption():
+        return this.collectUdtNames(type.option().valueType());
+      case xdr.ScSpecType.scSpecTypeResult():
+        return this.collectUdtNames(type.result().okType());
+      case xdr.ScSpecType.scSpecTypeVec():
+        return this.collectUdtNames(type.vec().elementType());
+      case xdr.ScSpecType.scSpecTypeMap():
+        return this.collectUdtNames(type.map().valueType());
+      case xdr.ScSpecType.scSpecTypeTuple():
+        return type
+          .tuple()
+          .valueTypes()
+          .flatMap((t) => this.collectUdtNames(t));
+      default:
+        return [];
+    }
+  }
+
+  /**
+   * Generate TypeScript interface/type definitions for every UDT in `udtMap`.
+   */
+  private buildUdtDefinitions(entries: ScSpecEntry[], udtMap: Map<string, string>): string[] {
+    return entries
+      .filter((entry) => udtMap.has(entry.name().toString()))
+      .map((entry) =>
+        entry instanceof xdr.ScSpecUdtStructV0
+          ? this.buildStructInterface(entry, udtMap)
+          : this.buildUnionType(entry)
+      );
   }
 
   /**
@@ -375,11 +420,11 @@ ${methods ? "\n" + methods + "\n" : ""}}
   }
 
   /** Emit: export interface Name { field: Type; ... } */
-  private buildStructInterface(entry: xdr.ScSpecUdtStructV0): string {
+  private buildStructInterface(entry: xdr.ScSpecUdtStructV0, udtMap: Map<string, string>): string {
     const name = entry.name().toString();
     const fields = entry
       .fields()
-      .map((f) => `  ${f.name().toString()}: ${this.scSpecTypeToTs(f.type())};`)
+      .map((f) => `  ${f.name().toString()}: ${this.scSpecTypeToTs(f.type(), udtMap)};`)
       .join("\n");
     return `export interface ${name} {\n${fields}\n}`;
   }
@@ -389,7 +434,7 @@ ${methods ? "\n" + methods + "\n" : ""}}
     const name = entry.name().toString();
     const cases = entry
       .cases()
-      .map((c) => `"${c.voidV0().name().toString()}"`)
+      .map((c) => `"${c.voidCase().name().toString()}"`)
       .join(" | ");
     return `export type ${name} = ${cases};`;
   }
