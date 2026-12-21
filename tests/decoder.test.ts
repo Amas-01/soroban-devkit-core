@@ -321,6 +321,40 @@ describe("EventDecoder", () => {
         "-6277101735386680763835789423207666416102355444464034512896"
       );
     });
+
+    // The two negative cases above have every lower segment at zero. These
+    // cover the other extremes: -1 sets every bit, so each lower segment has
+    // to be read as unsigned, and the minimum sets only the sign bit.
+    const ALL_ONES = 2n ** 64n - 1n;
+    const INT64_MIN = -(2n ** 63n);
+
+    it.each([
+      ["-1", -1n, ALL_ONES, "-1"],
+      ["the i128 minimum", INT64_MIN, 0n, "-170141183460469231731687303715884105728"],
+    ])("decodes scvI128 %s", (_label, hi, lo, expected) => {
+      const parts = new xdr.Int128Parts({ hi: new xdr.Int64(hi), lo: new xdr.Uint64(lo) });
+      const event = makeEvent([], xdr.ScVal.scvI128(parts).toXDR("base64"));
+      expect(decoder.decode(event).decodedData).toBe(expected);
+    });
+
+    it.each([
+      ["-1", -1n, ALL_ONES, "-1"],
+      [
+        "the i256 minimum",
+        INT64_MIN,
+        0n,
+        "-57896044618658097711785492504343953926634992332820282019728792003956564819968",
+      ],
+    ])("decodes scvI256 %s", (_label, hiHi, rest, expected) => {
+      const parts = new xdr.Int256Parts({
+        hiHi: new xdr.Int64(hiHi),
+        hiLo: new xdr.Uint64(rest),
+        loHi: new xdr.Uint64(rest),
+        loLo: new xdr.Uint64(rest),
+      });
+      const event = makeEvent([], xdr.ScVal.scvI256(parts).toXDR("base64"));
+      expect(decoder.decode(event).decodedData).toBe(expected);
+    });
   });
 
   describe("decode", () => {

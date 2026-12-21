@@ -402,6 +402,20 @@ describe("ArgEncoder", () => {
       expect(roundTrip(val)).toBe("");
     });
 
+    // XDR prefixes a string with its length in bytes, not characters, so a
+    // multi-byte value is where a character count would truncate the payload.
+    it.each([
+      ["accented characters (2 bytes each)", "café crème", 12],
+      ["CJK characters (3 bytes each)", "日本語", 9],
+      ["an emoji (4 bytes, a surrogate pair in JS)", "🚀", 4],
+      ["a mix of 1- to 4-byte characters", "a é 日 🚀", 13],
+    ])("round-trips %s via the $string hint", (_label, text, byteLength) => {
+      const val = encoder.encode({ $string: text });
+      expect(val.switch()).toBe(xdr.ScValType.scvString());
+      expect(val.str()).toHaveLength(byteLength);
+      expect(roundTrip(val)).toBe(text);
+    });
+
     it("rejects a non-string $string value", () => {
       expect(() => encoder.encode({ $string: 5 })).toThrow(/\$string/);
     });
@@ -449,6 +463,16 @@ describe("ArgEncoder", () => {
 
     it("encodes { $bytes: [] } from a byte array", () => {
       expect(roundTrip(encoder.encode({ $bytes: [1, 2, 3] }))).toBe("010203");
+    });
+
+    it.each([
+      ["byte array", []],
+      ["hex string", ""],
+    ])("encodes an empty $bytes %s as empty scvBytes, not void", (_label, empty) => {
+      const val = encoder.encode({ $bytes: empty });
+      expect(val.switch()).toBe(xdr.ScValType.scvBytes());
+      expect(val.bytes()).toHaveLength(0);
+      expect(roundTrip(val)).toBe("");
     });
 
     it("rejects an odd-length hex string rather than silently dropping a nibble", () => {

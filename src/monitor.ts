@@ -277,6 +277,9 @@ export class ContractMonitor {
       this.emitError(err);
       intervalMs = DEFAULT_POLL_MS;
     }
+    // stop() may have run during the await above, when there was no timer for
+    // it to clear. Without this check one more poll would still be scheduled.
+    if (!this.running) return;
     this.pollTimer = setTimeout(() => this.runPollCycle(), intervalMs);
   }
 

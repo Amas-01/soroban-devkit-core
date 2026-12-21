@@ -199,6 +199,65 @@ describe("ContractMonitor", () => {
       const monitor = new ContractMonitor("testnet");
       expect(() => monitor.stop()).not.toThrow();
     });
+
+    it("is a no-op when called twice, and does not restart polling", async () => {
+      jest.useFakeTimers();
+      const monitor = new ContractMonitor("testnet");
+      try {
+        monitor.watch({ contractIds: ["CTEST"], pollingIntervalMs: 1000, startLedger: 100 });
+        const getEvents = jest
+          .spyOn(monitor.getServer(), "getEvents")
+          .mockResolvedValue({ events: [], latestLedger: 100 } as never);
+
+        await monitor.start();
+        await jest.advanceTimersByTimeAsync(1000);
+        // Polling really was running, so the silence below isn't vacuous.
+        expect(getEvents).toHaveBeenCalledTimes(1);
+
+        monitor.stop();
+        expect(() => monitor.stop()).not.toThrow();
+
+        expect(jest.getTimerCount()).toBe(0);
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(getEvents).toHaveBeenCalledTimes(1);
+      } finally {
+        monitor.stop();
+        jest.useRealTimers();
+      }
+    });
+
+    it("does not schedule another poll when stopped while the interval is still being resolved", async () => {
+      // With no pollingIntervalMs, schedulePoll() awaits getHealth() before
+      // setting its timer. stop() has no timer to clear during that await.
+      jest.useFakeTimers();
+      const monitor = new ContractMonitor("testnet");
+      try {
+        monitor.watch({ contractIds: ["CTEST"], startLedger: 100 });
+        const getEvents = jest
+          .spyOn(monitor.getServer(), "getEvents")
+          .mockResolvedValue({ events: [], latestLedger: 100 } as never);
+        let resolveHealth!: (health: never) => void;
+        jest
+          .spyOn(monitor.getServer(), "getHealth")
+          .mockReturnValue(new Promise<never>((resolve) => (resolveHealth = resolve)));
+
+        const started = monitor.start();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(monitor.getServer().getHealth).toHaveBeenCalledTimes(1);
+
+        monitor.stop();
+        monitor.stop();
+        resolveHealth({ latestLedger: 100, latestLedgerCloseTime: "1000" } as never);
+        await started;
+
+        expect(jest.getTimerCount()).toBe(0);
+        await jest.advanceTimersByTimeAsync(30000);
+        expect(getEvents).not.toHaveBeenCalled();
+      } finally {
+        monitor.stop();
+        jest.useRealTimers();
+      }
+    });
   });
 
   describe("start — poll cycle with zero new events", () => {
