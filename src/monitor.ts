@@ -181,6 +181,11 @@ export class ContractMonitor {
     return this.errorCallbacks.length;
   }
 
+  /** Return the most recently processed ledger, or undefined before polling. */
+  getLastProcessedLedger(): number | undefined {
+    return this.lastLedger === 0 ? undefined : this.lastLedger;
+  }
+
   /** Expose the underlying RPC server for testing. */
   getServer(): rpc.Server {
     return this.server;

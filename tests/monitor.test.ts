@@ -51,6 +51,12 @@ describe("ContractMonitor", () => {
     });
   });
 
+  describe("getLastProcessedLedger", () => {
+    it("returns undefined before the first poll", () => {
+      expect(new ContractMonitor("testnet").getLastProcessedLedger()).toBeUndefined();
+    });
+  });
+
   describe("on", () => {
     it("returns the same monitor instance for chaining", () => {
       const monitor = new ContractMonitor("testnet");
