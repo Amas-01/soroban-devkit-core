@@ -435,6 +435,12 @@ describe("ArgEncoder", () => {
     it("rejects a non-string $string value", () => {
       expect(() => encoder.encode({ $string: 5 })).toThrow(/\$string/);
     });
+
+    it("rejects a null $string value with a message that shows what was passed", () => {
+      expect(() => encoder.encode({ $string: null })).toThrow(
+        "ArgEncoder: $string value must be a string, got null"
+      );
+    });
   });
 
   describe("bytes", () => {
