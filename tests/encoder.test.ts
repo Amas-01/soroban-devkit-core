@@ -381,6 +381,12 @@ describe("ArgEncoder", () => {
     it("rejects a $timepoint above u64::MAX", () => {
       expect(() => encoder.encode({ $timepoint: "18446744073709551616" })).toThrow(/timepoint/);
     });
+
+    it("rejects a malformed $timepoint string with a message naming the hint and the bad value", () => {
+      expect(() => encoder.encode({ $timepoint: "yesterday" })).toThrow(
+        'ArgEncoder: $timepoint value must be an integer or digit string, got "yesterday"'
+      );
+    });
   });
 
   describe("forcing scvString over the default Symbol/String inference", () => {
