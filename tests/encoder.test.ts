@@ -159,7 +159,7 @@ describe("ArgEncoder", () => {
     });
 
     it("rejects a negative $u32 value", () => {
-      expect(() => encoder.encode({ $u32: -1 })).toThrow(/u32/);
+      expect(() => encoder.encode({ $u32: -1 })).toThrow("ArgEncoder: $u32 value -1 is outside the u32 range");
     });
 
     it("rejects a $u32 value above u32::MAX", () => {
@@ -178,7 +178,7 @@ describe("ArgEncoder", () => {
     });
 
     it("rejects a negative $u64 value", () => {
-      expect(() => encoder.encode({ $u64: "-1" })).toThrow(/u64/);
+      expect(() => encoder.encode({ $u64: "-1" })).toThrow("ArgEncoder: $u64 value -1 is not an integer");
     });
 
     it("rejects a $u64 value above u64::MAX", () => {
@@ -192,7 +192,7 @@ describe("ArgEncoder", () => {
     });
 
     it("rejects a negative $u128 value", () => {
-      expect(() => encoder.encode({ $u128: "-1" })).toThrow(/u128/);
+      expect(() => encoder.encode({ $u128: "-1" })).toThrow("ArgEncoder: $u128 value -1 is not an integer");
     });
 
     it("rejects a $u128 value above u128::MAX", () => {
