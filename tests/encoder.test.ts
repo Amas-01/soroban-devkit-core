@@ -402,6 +402,20 @@ describe("ArgEncoder", () => {
       expect(roundTrip(val)).toBe("");
     });
 
+    // XDR prefixes a string with its length in bytes, not characters, so a
+    // multi-byte value is where a character count would truncate the payload.
+    it.each([
+      ["accented characters (2 bytes each)", "café crème", 12],
+      ["CJK characters (3 bytes each)", "日本語", 9],
+      ["an emoji (4 bytes, a surrogate pair in JS)", "🚀", 4],
+      ["a mix of 1- to 4-byte characters", "a é 日 🚀", 13],
+    ])("round-trips %s via the $string hint", (_label, text, byteLength) => {
+      const val = encoder.encode({ $string: text });
+      expect(val.switch()).toBe(xdr.ScValType.scvString());
+      expect(val.str()).toHaveLength(byteLength);
+      expect(roundTrip(val)).toBe(text);
+    });
+
     it("rejects a non-string $string value", () => {
       expect(() => encoder.encode({ $string: 5 })).toThrow(/\$string/);
     });
