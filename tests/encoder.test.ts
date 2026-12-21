@@ -98,6 +98,12 @@ describe("ArgEncoder", () => {
     expect(() => encoder.encode(underMin)).toThrow(/i128/);
   });
 
+  it("rejects a malformed { $i128: ... } value with an error that names the hint", () => {
+    // $i128 is not an escape-hatch hint (digit strings already infer i128), so
+    // this object is treated as a map whose key "$i128" is not a valid Symbol.
+    expect(() => encoder.encode({ $i128: "not-a-number" })).toThrow(/\$i128/);
+  });
+
   it("encodes a short alphanumeric string as a Symbol", () => {
     const val = encoder.encode("transfer");
     expect(val.switch()).toBe(xdr.ScValType.scvSymbol());
