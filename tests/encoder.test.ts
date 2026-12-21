@@ -465,6 +465,16 @@ describe("ArgEncoder", () => {
       expect(roundTrip(encoder.encode({ $bytes: [1, 2, 3] }))).toBe("010203");
     });
 
+    it.each([
+      ["byte array", []],
+      ["hex string", ""],
+    ])("encodes an empty $bytes %s as empty scvBytes, not void", (_label, empty) => {
+      const val = encoder.encode({ $bytes: empty });
+      expect(val.switch()).toBe(xdr.ScValType.scvBytes());
+      expect(val.bytes()).toHaveLength(0);
+      expect(roundTrip(val)).toBe("");
+    });
+
     it("rejects an odd-length hex string rather than silently dropping a nibble", () => {
       expect(() => encoder.encode({ $bytes: "abc" })).toThrow(/bytes/);
     });
