@@ -230,6 +230,12 @@ describe("ArgEncoder", () => {
       ).toThrow(/u256/);
     });
 
+    it("rejects a malformed $u256 string with a message naming the hint and the bad value", () => {
+      expect(() => encoder.encode({ $u256: "not-a-number" })).toThrow(
+        'ArgEncoder: $u256 value must be an integer or digit string, got "not-a-number"'
+      );
+    });
+
     it("does not hijack an ordinary map whose only key happens to not match a hint", () => {
       const val = encoder.encode({ amount: 5 });
       expect(val.switch()).toBe(xdr.ScValType.scvMap());
