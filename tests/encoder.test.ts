@@ -332,6 +332,10 @@ describe("ArgEncoder", () => {
       expect(() => encoder.encode({ $i64: "-9223372036854775809" })).toThrow(/i64/);
     });
 
+    it("rejects a non-integer $i64 value with a message naming the hint", () => {
+      expect(() => encoder.encode({ $i64: 1.5 })).toThrow("ArgEncoder: $i64 value 1.5 is not an integer");
+    });
+
     it("encodes { $i256: n } as scvI256, including a negative value", () => {
       const val = encoder.encode({ $i256: "-1606938044258990275541962092341162602522202993782792835301383" });
       expect(val.switch()).toBe(xdr.ScValType.scvI256());
