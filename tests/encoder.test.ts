@@ -492,6 +492,12 @@ describe("ArgEncoder", () => {
     it("rejects a byte array value outside 0-255", () => {
       expect(() => encoder.encode({ $bytes: [256] })).toThrow(/bytes/);
     });
+
+    it("rejects a $bytes value that is neither a hex string nor a byte array", () => {
+      expect(() => encoder.encode({ $bytes: 123 })).toThrow(
+        "ArgEncoder: $bytes value must be a hex string or an array of bytes, got 123"
+      );
+    });
   });
 });
 
