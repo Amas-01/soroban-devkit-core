@@ -353,6 +353,12 @@ describe("ArgEncoder", () => {
       expect(() => encoder.encode({ $i256: (2n ** 255n).toString() })).toThrow(/i256/);
     });
 
+    it("rejects a malformed $i256 string with a message naming the hint and the bad value", () => {
+      expect(() => encoder.encode({ $i256: "12abc" })).toThrow(
+        'ArgEncoder: $i256 value must be an integer or digit string, got "12abc"'
+      );
+    });
+
     it("encodes { $timepoint: n } as scvTimepoint, not a bare integer", () => {
       const val = encoder.encode({ $timepoint: 1_760_000_000 });
       expect(val.switch()).toBe(xdr.ScValType.scvTimepoint());
