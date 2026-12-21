@@ -1,5 +1,6 @@
 import { xdr, Address } from "@stellar/stellar-sdk";
 import { EventDecoder } from "../src/decoder";
+import { ArgEncoder } from "../src/encoder";
 import { ContractEvent } from "../src/types";
 import { isDecodedVoid, isDecodedNumber } from "../src/decoded-value";
 
@@ -453,6 +454,15 @@ describe("EventDecoder — additional edge cases", () => {
     );
     const result = decoder.decode(event);
     expect(result.decodedTopics).toEqual(["burn", 999, false]);
+  });
+});
+
+describe("EventDecoder — ArgEncoder round trips", () => {
+  it("round-trips a $u32 value encoded by ArgEncoder through EventDecoder", () => {
+    const encoded = new ArgEncoder().encode({ $u32: 4294967295 }).toXDR("base64");
+    const result = new EventDecoder().decode(makeEvent([encoded], encoded));
+    expect(result.decodedTopics).toEqual([4294967295]);
+    expect(result.decodedData).toBe(4294967295);
   });
 });
 
