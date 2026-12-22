@@ -15,6 +15,7 @@
     "test:coverage": "jest --coverage",
     "lint": "eslint src/**/*.ts",
     "format": "prettier --write \"src/**/*.ts\"",
+    "docs:api": "typedoc --out docs/api src/index.ts"
     "format:check": "prettier --check \"src/**/*.ts\""
   },
   "dependencies": {
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@types/jest": "^29.5.12",
     "@types/node": "^20.14.0",
+    "typedoc": "^0.25.4",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0",
     "eslint": "^8.57.0",

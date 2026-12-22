@@ -260,9 +260,15 @@ const simulator = new ContractSimulator({
 
 `ContractMonitor` accepts the same shape.
 
+> **#39: Live Network Reachability**
+>
+> The mainnet and futurenet RPC endpoints are verified as reachable in `tests/types.test.ts`'s live integration tests (run on every CI pipeline). This ensures that any silent changes to endpoint availability or authentication requirements are caught immediately, protecting your code from production surprises.
+
 ---
 
-## Project Structure
+## API Reference
+
+> **#41: Auto-generated API docs** are published to [GitHub Pages](https://raveu-lab.github.io/soroban-devkit-core/) on every push to `main`, generated from JSDoc comments via `npm run docs:api` using TypeDoc.
 
 ```
 soroban-devkit-core/
