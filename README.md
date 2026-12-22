@@ -213,6 +213,7 @@ If `pollingIntervalMs` is omitted, the interval isn't a fixed guess — each pol
 | ------------------------------- | ------------------------------------------------------------- |
 | `new BindingGenerator(options)` | Configure contract ID, output directory, network              |
 | `generate()`                    | Fetch the contract spec and write TypeScript bindings to disk |
+| `preview()`                     | Fetch the contract spec and return the same bindings source as a string, writing nothing — the `--dry-run` shape a future CLI flag will use |
 
 Generated calls automatically use `ArgEncoder`'s `$u32`/`$u64`/`$u128`/`$u256` hints for arguments the contract spec declares as unsigned — you don't need to wrap them yourself the way you would calling `ArgEncoder` directly.
 

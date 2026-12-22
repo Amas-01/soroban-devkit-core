@@ -119,6 +119,41 @@ export class ArgEncoder {
    * Encode a single plain value into an ScVal, inferring its type.
    * Throws for values with no sensible inferred type (undefined, functions, NaN, etc.).
    * Use `null`, not `undefined`, for an explicit Option::None.
+   *
+   * Precedence — the exact order the implementation checks it, first match
+   * wins, so a value that could be encoded several ways resolves to the
+   * earliest branch listed here:
+   *
+   * 1. `null` → `scvVoid` (an explicit `Option::None`).
+   * 2. `boolean` → `scvBool`.
+   * 3. `number` → `scvI32`, and only within the i32 range — larger
+   *    integers must arrive as digit strings or a hint, not as a JS number.
+   * 4. `string`, in this order: a `G...`/`C...`/`M...` strkey →
+   *    `scvAddress`; an integer string (with optional `-`) → `scvI128`
+   *    within the i128 range; a short `[A-Za-z0-9_]{1,32}` value →
+   *    `scvSymbol`; anything else → `scvString`. So a 56-character `C...`
+   *    string is an Address, never a String, and a digit string like
+   *    `"12345"` is `scvI128`, never `scvSymbol` or `scvString`.
+   * 5. `Array` → `scvVec`, each element encoded recursively by these same
+   *    rules.
+   * 6. `Uint8Array`/`Buffer` → `scvBytes` (a `Buffer` is a `Uint8Array`).
+   * 7. plain object → one of the single-key hints, checked in the order
+   *    `$u32`/`$u64`/`$u128`/`$u256`/`$i64`/`$i256`/`$timepoint`/
+   *    `$duration`, then `$bytes`, then `$string`; otherwise `scvMap`, with
+   *    every key encoded as a `scvSymbol` and values encoded recursively.
+   * 8. anything else (`undefined`, a function, a `Symbol`, ...) throws.
+   *
+   * An explicit hint always beats inference, but only where a hint can be
+   * expressed: hints are single-key objects, so they apply at step 7 only —
+   * a bare number or string always takes branch 3 or 4. To force a type
+   * inference can't reach (or would reach differently), wrap the value in
+   * its hint: `{ $u32: 3 }`, `{ $i64: -1 }`, `{ $bytes: "deadbeef" }`,
+   * `{ $string: "12345" }` (that last one forces `scvString` where the
+   * bare string would have inferred `scvI128`). A multi-key object, or one
+   * whose single key isn't a known hint, is never hijacked — it encodes as
+   * an `scvMap`. There is deliberately no `$i128`, `$symbol`, `$address`,
+   * `$vec` or `$map` hint: inference already encodes those shapes
+   * unambiguously.
    */
   encode(value: unknown): xdr.ScVal {
     if (value === null) {

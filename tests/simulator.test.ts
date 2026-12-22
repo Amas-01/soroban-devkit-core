@@ -776,3 +776,33 @@ describe("ContractSimulator — Vec arguments (issue #118)", () => {
     expect(notAVec.error).not.toContain("Error(Contract, #1)");
   }, 30000);
 });
+
+describe("ContractSimulator — real failure diagnostics (issue #51)", () => {
+  // The live multisig contract deployed on testnet (same deployment the
+  // Vec-argument tests above use); any genuinely invalid function name
+  // against it produces a real, content-bearing RPC diagnostic.
+  const MULTISIG = "CDZNH3VIJXIFINLQFUVU7NLUPSMRX7C6YHWRLOKWW2OC6BWBGOPOAFJE";
+  const CALLER = "GC3BJ52UL6CBAJBSZRX5DIPHXUW6OGJFVWMQKV3GLBMXHEZ66BWLXZN6"; // the deployer, a real account
+
+  it("preserves the RPC's real diagnostic string for an invalid function name, not just a failure flag", async () => {
+    // Live RPC, deliberately not mocked: the acceptance criterion is that
+    // the diagnostic text a failed simulation actually carries survives
+    // normalizeSimulationError() verbatim. latestLedger proves a real
+    // simulation response came back rather than an early network error.
+    const result = await new ContractSimulator("testnet").simulate(
+      MULTISIG,
+      "definitely_not_a_real_function",
+      [],
+      CALLER
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.latestLedger).toBeGreaterThan(0);
+    expect(typeof result.error).toBe("string");
+    // The diagnostic itself: a failed invocation unwraps to a HostError
+    // carrying a typed error code (e.g. "Error(WasmVm, ...)"), not a
+    // generic or blank failure message.
+    expect(result.error!.length).toBeGreaterThan(0);
+    expect(result.error).toMatch(/HostError|Error\(/);
+  }, 30000);
+});
