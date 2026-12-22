@@ -22,6 +22,15 @@ import { EventDecoder } from "./decoder";
  * Simulates Soroban contract function calls without broadcasting to the network.
  * Single Responsibility: build a transaction, simulate it, normalize the result.
  *
+ * Common pitfalls:
+ * - `simulate()` is async. Always `await` it, or you get a Promise, not a result.
+ * - `simulate()` never throws. Check `result.success` / `result.error` instead of
+ *   wrapping the call in try/catch.
+ * - `args` must be `xdr.ScVal[]`, not plain JS values. Encode them with
+ *   `ArgEncoder.encodeArgs()`.
+ * - The constructor takes a `Network` name or a full `NetworkConfig`. An unknown
+ *   name such as `"testnett"` throws immediately.
+ *
  * @example
  * ```ts
  * const sim = new ContractSimulator("testnet");

@@ -7,6 +7,17 @@ import { ContractEvent } from "./types";
  * Decodes raw base64 XDR Soroban contract events into human-readable values.
  * Follows the Single Responsibility Principle — only decodes, never fetches or stores.
  *
+ * Common pitfalls:
+ * - `decode()` and `decodeMany()` return new objects and never mutate the input.
+ *   Use the return value; calling `decode(event)` and discarding the result leaves
+ *   `event` without `decodedTopics` / `decodedData`.
+ * - `topics` and `data` must be base64 XDR strings, not already-decoded values.
+ *   Invalid input never throws; the field becomes the string `"[decode error]"`.
+ * - 64-bit and wider integers decode to strings, not numbers. Compare against
+ *   `"1000"`, not `1000`.
+ * - `decodedTopics` and `decodedData` are set only by `decode()` / `decodeMany()`,
+ *   so read them after decoding.
+ *
  * @example
  * ```ts
  * const decoder = new EventDecoder();

@@ -534,6 +534,26 @@ describe("EventDecoder — ArgEncoder round trips", () => {
     expect(result.decodedTopics).toEqual([hash]);
     expect(result.decodedData).toBe(hash);
   });
+
+  it("round-trips a $string value encoded by ArgEncoder through EventDecoder", () => {
+    // Without the hint, this short identifier-like value would infer as a Symbol.
+    const value = "upgrade_treasury";
+    const encoded = new ArgEncoder().encode({ $string: value }).toXDR("base64");
+    expect(xdr.ScVal.fromXDR(encoded, "base64").switch().name).toBe("scvString");
+    const result = new EventDecoder().decode(makeEvent([encoded], encoded));
+    expect(result.decodedTopics).toEqual([value]);
+    expect(result.decodedData).toBe(value);
+  });
+
+  it("round-trips a $i256 value encoded by ArgEncoder through EventDecoder", () => {
+    // One below i128::MIN, so it needs the full 256-bit ScVal.
+    const value = "-170141183460469231731687303715884105729";
+    const encoded = new ArgEncoder().encode({ $i256: value }).toXDR("base64");
+    expect(xdr.ScVal.fromXDR(encoded, "base64").switch().name).toBe("scvI256");
+    const result = new EventDecoder().decode(makeEvent([encoded], encoded));
+    expect(result.decodedTopics).toEqual([value]);
+    expect(result.decodedData).toBe(value);
+  });
 });
 
 describe("EventDecoder — type-guard integration", () => {
