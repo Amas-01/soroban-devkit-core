@@ -30,6 +30,13 @@ import { EventDecoder } from "./decoder";
  * ```
  */
 export class ContractSimulator {
+  /**
+   * How long to wait before the single rate-limit retry, in ms. Short on
+   * purpose: this is a "the RPC is briefly throttling us" retry, not the
+   * general retry-with-backoff feature proposed for elsewhere.
+   */
+  private static readonly RATE_LIMIT_RETRY_DELAY_MS = 500;
+
   private readonly server: rpc.Server;
   private readonly config: NetworkConfig;
   private readonly decoder = new EventDecoder();
@@ -61,7 +68,7 @@ export class ContractSimulator {
     try {
       const sequenceNumber = await this.fetchSequenceNumber(caller);
       const tx = this.buildTransaction(contractId, method, args, caller, sequenceNumber);
-      const response = await this.server.simulateTransaction(tx);
+      const response = await this.simulateTransactionWithRateLimitRetry(tx);
       return this.normalizeResponse(response);
     } catch (error) {
       return this.normalizeSimulationError(this.extractErrorMessage(error));
@@ -88,6 +95,44 @@ export class ContractSimulator {
       }
     }
     return String(error);
+  }
+
+  /**
+   * Detect whether a caught failure from the RPC is specifically an HTTP
+   * 429 / rate-limit response, as distinct from a genuine simulation error.
+   * Public so it can be tested in isolation.
+   *
+   * Recognizes both shapes the SDK can surface: an axios-style error with
+   * `response.status === 429`, and any thrown value whose message mentions
+   * the status code or rate limiting (axios's own message is only
+   * "Request failed with status code 429").
+   */
+  isRateLimitError(error: unknown): boolean {
+    const status = (error as { response?: { status?: unknown } } | null)?.response?.status;
+    if (status === 429) return true;
+    const message = this.extractErrorMessage(error);
+    return /\b429\b/.test(message) || /rate[ -]?limit|too many requests/i.test(message);
+  }
+
+  /**
+   * Run simulateTransaction(), retrying exactly once — after a short
+   * delay — when the RPC answers with a 429. A public RPC under load can
+   * throttle transiently, and today that surfaces as a generic failure
+   * identical to a real simulation error. Any other error is rethrown
+   * untouched: this path must never retry a genuine simulation failure.
+   */
+  private async simulateTransactionWithRateLimitRetry(
+    tx: Transaction
+  ): Promise<rpc.Api.SimulateTransactionResponse> {
+    try {
+      return await this.server.simulateTransaction(tx);
+    } catch (error) {
+      if (!this.isRateLimitError(error)) throw error;
+      await new Promise((resolve) =>
+        setTimeout(resolve, ContractSimulator.RATE_LIMIT_RETRY_DELAY_MS)
+      );
+      return await this.server.simulateTransaction(tx);
+    }
   }
 
   /**
