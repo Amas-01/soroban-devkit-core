@@ -16,7 +16,8 @@
     "lint": "eslint src/**/*.ts",
     "format": "prettier --write \"src/**/*.ts\"",
     "docs:api": "typedoc --out docs/api src/index.ts",
-    "format:check": "prettier --check \"src/**/*.ts\""
+    "format:check": "prettier --check \"src/**/*.ts\"",
+    "check:changelog": "node scripts/validate-changelog.js"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^15.1.0"
