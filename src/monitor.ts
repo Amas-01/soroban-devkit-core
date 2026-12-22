@@ -150,6 +150,14 @@ export class ContractMonitor {
     await this.schedulePoll();
   }
 
+  /** Fetch and emit exactly one poll's events without starting the polling loop. */
+  async once(): Promise<ContractEvent[]> {
+    if (this.lastLedger === 0) {
+      this.lastLedger = await this.resolveStartLedger();
+    }
+    return this.fetchAndEmitEvents();
+  }
+
   /** Stop polling. */
   stop(): void {
     this.running = false;
@@ -365,7 +373,8 @@ export class ContractMonitor {
    * each event is what keeps one bad callback from taking down its
    * unrelated siblings in the same batch.
    */
-  async fetchAndEmitEvents(): Promise<void> {
+  async fetchAndEmitEvents(): Promise<ContractEvent[]> {
+    const emittedEvents: ContractEvent[] = [];
     const filters = this.buildEventFilters();
     const response = await this.server.getEvents({
       startLedger: this.lastLedger + 1,
@@ -408,12 +417,14 @@ export class ContractMonitor {
             data: raw.value.toXDR("base64"),
           };
           const final = this.options.decode !== false ? this.decoder.decode(event) : event;
+          emittedEvents.push(final);
           this.emitEvent(final);
         } catch (err) {
           this.emitError(err);
         }
       }
     }
+    return emittedEvents;
   }
 
   private emitEvent(event: ContractEvent): void {

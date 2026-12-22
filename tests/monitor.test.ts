@@ -266,6 +266,26 @@ describe("ContractMonitor", () => {
     });
   });
 
+  describe("once", () => {
+    it("fetches and emits one batch without scheduling another poll", async () => {
+      const monitor = new ContractMonitor("testnet");
+      monitor.watch({ contractIds: ["CTEST"], startLedger: 100, decode: false });
+      const eventCallback = jest.fn();
+      monitor.on("event", eventCallback);
+      jest.spyOn(monitor.getServer(), "getEvents").mockResolvedValue({
+        latestLedger: 101,
+        events: [{ ledger: 101, ledgerClosedAt: "2024-06-01T00:00:00Z", contractId: "CTEST", id: "event-1", type: "contract", topic: [], value: { toXDR: () => "DATA" } }],
+      } as never);
+
+      const events = await monitor.once();
+
+      expect(events).toHaveLength(1);
+      expect(events[0].id).toBe("event-1");
+      expect(eventCallback).toHaveBeenCalledWith(events[0]);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+  });
+
   describe("start — poll cycle with zero new events", () => {
     it("never calls the event callback when a poll finds nothing new", async () => {
       jest.useFakeTimers();
