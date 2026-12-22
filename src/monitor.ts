@@ -59,6 +59,8 @@ export class ContractMonitor {
   private errorCallbacks: ErrorCallback[] = [];
   private running = false;
   private lastLedger = 0;
+  /** Ids of the events in the most recent non-empty poll batch (#54). */
+  private previousBatchEventIds = new Set<string>();
   private pollTimer?: ReturnType<typeof setTimeout>;
   private lastLedgerSample?: LedgerSample;
   private lastIntervalMs?: number;
@@ -373,8 +375,21 @@ export class ContractMonitor {
     }
 
     if (response.events.length > 0) {
+      // The cursor alone (lastLedger + 1 as the next startLedger) can't
+      // guarantee no duplicate delivery at a ledger boundary: a poll's
+      // range can still overlap the previous poll's — the boundary ledger
+      // closing while the next poll was in flight, or an RPC that includes
+      // the boundary ledger's events again. Dedupe on event ids that were
+      // in the previous batch (and within this one), not on the ledger
+      // sequence, so a genuinely new event emitted in an already-delivered
+      // ledger still gets through.
+      const previousBatchIds = this.previousBatchEventIds;
+      const emittedThisBatch = new Set<string>();
+      this.previousBatchEventIds = new Set(response.events.map((e) => e.id));
       this.lastLedger = Math.max(...response.events.map((e) => e.ledger));
       for (const raw of response.events) {
+        if (previousBatchIds.has(raw.id)) continue; // overlap with the last poll
+        if (!emittedThisBatch.add(raw.id)) continue; // duplicate within one batch
         try {
           const event: ContractEvent = {
             ledger: raw.ledger,
