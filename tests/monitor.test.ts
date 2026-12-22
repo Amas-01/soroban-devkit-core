@@ -845,3 +845,77 @@ describe("ContractMonitor — additional edge cases", () => {
     });
   });
 });
+
+describe("ContractMonitor — overlapping ledger ranges across polls (issue #54)", () => {
+  function rawEvent(ledger: number, idSuffix = "0") {
+    return {
+      ledger,
+      ledgerClosedAt: "2024-01-01T00:00:00Z",
+      contractId: { toString: () => "CTEST" },
+      id: `${ledger}-${idSuffix}`,
+      type: "contract",
+      topic: [],
+      value: { toXDR: (_: string) => "" },
+    };
+  }
+
+  function setup() {
+    const monitor = new ContractMonitor("testnet");
+    monitor.watch({ contractIds: ["CTEST"], startLedger: 9, decode: false });
+    const getEvents = jest
+      .spyOn(monitor.getServer(), "getEvents")
+      // Poll 1: one event at ledger 10.
+      .mockResolvedValueOnce({ events: [rawEvent(10)], latestLedger: 10 } as never)
+      // Poll 2: the same ledger-10 event again (overlapping range), plus a
+      // genuinely new event at ledger 11.
+      .mockResolvedValueOnce({ events: [rawEvent(10), rawEvent(11)], latestLedger: 11 } as never)
+      .mockResolvedValue({ events: [], latestLedger: 11 } as never);
+    return { monitor, getEvents };
+  }
+
+  it("never emits the same event twice when the second poll's range overlaps the first's", async () => {
+    const { monitor, getEvents } = setup();
+    const delivered: string[] = [];
+    monitor.on("event", (event) => delivered.push(event.id));
+
+    await monitor.fetchAndEmitEvents();
+    await monitor.fetchAndEmitEvents();
+
+    expect(getEvents).toHaveBeenCalledTimes(2);
+    // The overlapping ledger-10 event is emitted exactly once; the new
+    // ledger-11 event still gets through.
+    expect(delivered).toEqual(["10-0", "11-0"]);
+  });
+
+  it("advances the cursor past the overlap, so the next poll starts after the last emitted ledger", async () => {
+    const { monitor, getEvents } = setup();
+
+    await monitor.fetchAndEmitEvents();
+    await monitor.fetchAndEmitEvents();
+    await monitor.fetchAndEmitEvents();
+
+    expect((getEvents.mock.calls[1][0] as { startLedger: number }).startLedger).toBe(11);
+    expect((getEvents.mock.calls[2][0] as { startLedger: number }).startLedger).toBe(12);
+    expect(monitor.getLastProcessedLedger()).toBe(11);
+  });
+
+  it("still emits a same-ledger event that was never emitted before, only skipping the exact overlap", async () => {
+    // Same ledger sequence as poll 1's event but a different event id: a
+    // second event emitted in the same ledger as one already delivered is
+    // legitimately new and must not be dropped by an over-broad dedupe.
+    const monitor = new ContractMonitor("testnet");
+    monitor.watch({ contractIds: ["CTEST"], startLedger: 9, decode: false });
+    jest
+      .spyOn(monitor.getServer(), "getEvents")
+      .mockResolvedValueOnce({ events: [rawEvent(10)], latestLedger: 10 } as never)
+      .mockResolvedValueOnce({ events: [rawEvent(10), rawEvent(10, "1")], latestLedger: 11 } as never);
+
+    const delivered: string[] = [];
+    monitor.on("event", (event) => delivered.push(event.id));
+
+    await monitor.fetchAndEmitEvents();
+    await monitor.fetchAndEmitEvents();
+
+    expect(delivered).toEqual(["10-0", "10-1"]);
+  });
+});

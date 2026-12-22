@@ -320,6 +320,12 @@ On mainnet you must transfer at least the base reserve (currently 0.5 XLM × 2 =
 
 ---
 
+## Migrating to 1.0
+
+This library has not shipped a 1.0 release yet, so there are no pre-1.0 → 1.0 migration steps to perform today. This section is a placeholder that will list each breaking change (and its replacement) as 1.0 approaches; until a change is actually listed here, upgrading within the `0.x` line requires nothing.
+
+---
+
 ## Contributing
 
 This project is open source and welcomes contributions from the Stellar developer community.

@@ -580,6 +580,99 @@ describe("ContractSimulator — additional edge cases", () => {
   });
 });
 
+describe("ContractSimulator — RPC rate-limit (429) retries (issue #59)", () => {
+  const CONTRACT = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM";
+  const CALLER = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+
+  afterEach(() => jest.restoreAllMocks());
+
+  function mockHappyPath() {
+    jest
+      .spyOn(rpc.Server.prototype, "getAccount")
+      .mockResolvedValue({ sequenceNumber: () => "1" } as never);
+  }
+
+  it("retries exactly once after a mocked 429 and succeeds on the second attempt", async () => {
+    mockHappyPath();
+    const simulateTransaction = jest
+      .spyOn(rpc.Server.prototype, "simulateTransaction")
+      .mockRejectedValueOnce(
+        // axios-style failure: a 429 status rides on error.response.status,
+        // not in the message.
+        { response: { status: 429 }, message: "Request failed with status code 429" } as never
+      )
+      .mockResolvedValue({ latestLedger: 5, minResourceFee: "100" } as never);
+
+    const result = await new ContractSimulator("testnet").simulate(
+      CONTRACT,
+      "ping",
+      [],
+      CALLER
+    );
+
+    expect(simulateTransaction).toHaveBeenCalledTimes(2);
+    expect(result.success).toBe(true);
+    expect(result.cost.minResourceFee).toBe("100");
+  });
+
+  it("also recognizes a rate limit that only surfaces in the thrown message", async () => {
+    mockHappyPath();
+    const simulateTransaction = jest
+      .spyOn(rpc.Server.prototype, "simulateTransaction")
+      .mockRejectedValueOnce(new Error("429 Too Many Requests") as never)
+      .mockResolvedValue({ latestLedger: 5, minResourceFee: "100" } as never);
+
+    const result = await new ContractSimulator("testnet").simulate(
+      CONTRACT,
+      "ping",
+      [],
+      CALLER
+    );
+
+    expect(simulateTransaction).toHaveBeenCalledTimes(2);
+    expect(result.success).toBe(true);
+  });
+
+  it("never retries a genuine (non-429) simulation failure through this logic", async () => {
+    mockHappyPath();
+    const simulateTransaction = jest
+      .spyOn(rpc.Server.prototype, "simulateTransaction")
+      .mockRejectedValue(new Error("host trap: attempted to invoke a missing value") as never);
+
+    const result = await new ContractSimulator("testnet").simulate(
+      CONTRACT,
+      "ping",
+      [],
+      CALLER
+    );
+
+    expect(simulateTransaction).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("host trap: attempted to invoke a missing value");
+  });
+
+  describe("isRateLimitError", () => {
+    const sim = new ContractSimulator("testnet");
+
+    it("matches an axios-style error carrying response.status 429", () => {
+      expect(sim.isRateLimitError({ response: { status: 429 } })).toBe(true);
+    });
+
+    it("matches a message mentioning the 429 status code or rate limiting", () => {
+      expect(sim.isRateLimitError(new Error("Request failed with status code 429"))).toBe(true);
+      expect(sim.isRateLimitError(new Error("rate limit exceeded"))).toBe(true);
+      expect(sim.isRateLimitError(new Error("Too Many Requests"))).toBe(true);
+    });
+
+    it("does not match unrelated failures", () => {
+      expect(sim.isRateLimitError(new Error("host trap"))).toBe(false);
+      expect(sim.isRateLimitError({ response: { status: 404 }, message: "not found" })).toBe(
+        false
+      );
+    });
+  });
+});
+
 describe("ContractSimulator — Vec arguments (issue #118)", () => {
   // multisig.initialize(signers: Vec<Address>, threshold: u32) from
   // soroban-devkit-contract, live on testnet (see that repo's ADDRESSES.md).
