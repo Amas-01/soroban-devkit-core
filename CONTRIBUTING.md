@@ -2,6 +2,8 @@
 
 This project is open source and welcomes contributions from the Stellar developer community.
 
+Please review our [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
+
 ---
 
 ## Getting Started
@@ -103,6 +105,8 @@ An explicit `any` cast still compiles under strict mode, but it switches those c
 ---
 
 ## Development Workflow
+
+For performance-sensitive changes to `ArgEncoder.encode()`, build the package and run `node scripts/bench-encoder.js` before and after the change to compare its reported ops/sec. The benchmark is standalone and is not part of the Jest suite.
 
 ```bash
 # Watch mode — recompiles on save
