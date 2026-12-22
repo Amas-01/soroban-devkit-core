@@ -373,6 +373,10 @@ describe("ArgEncoder", () => {
       expect(roundTrip(val)).toBe("0");
     });
 
+    it("rejects a non-integer $duration value with a message naming the hint", () => {
+      expect(() => encoder.encode({ $duration: 1.5 })).toThrow("ArgEncoder: $duration value 1.5 is not an integer");
+    });
+
     it("rejects a negative $timepoint or $duration, which are u64-based", () => {
       expect(() => encoder.encode({ $timepoint: -1 })).toThrow(/timepoint/);
       expect(() => encoder.encode({ $duration: -1 })).toThrow(/duration/);
