@@ -33,28 +33,28 @@ export interface NetworkConfig {
 }
 
 /** Pre-configured RPC settings for all supported networks */
-export const NETWORK_CONFIGS: Record<Network, NetworkConfig> = {
-  mainnet: {
+export const NETWORK_CONFIGS: Record<Network, NetworkConfig> = Object.freeze({
+  mainnet: Object.freeze({
     network: "mainnet",
     rpcUrl: "https://mainnet.sorobanrpc.com",
     networkPassphrase: "Public Global Stellar Network ; September 2015",
-  },
-  testnet: {
+  }),
+  testnet: Object.freeze({
     network: "testnet",
     rpcUrl: "https://soroban-testnet.stellar.org",
     networkPassphrase: "Test SDF Network ; September 2015",
-  },
-  futurenet: {
+  }),
+  futurenet: Object.freeze({
     network: "futurenet",
     rpcUrl: "https://rpc-futurenet.stellar.org",
     networkPassphrase: "Test SDF Future Network ; October 2022",
-  },
-  local: {
+  }),
+  local: Object.freeze({
     network: "local",
     rpcUrl: "http://localhost:8000/soroban/rpc",
     networkPassphrase: "Standalone Network ; February 2017",
-  },
-};
+  }),
+});
 
 /**
  * Resolve a network name to its pre-configured settings, or return a custom

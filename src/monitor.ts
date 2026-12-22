@@ -17,6 +17,8 @@ export interface MonitorOptions {
   decode?: boolean;
   /** Starting ledger sequence. Defaults to current ledger minus 1. */
   startLedger?: number;
+  /** #32: Optional AbortSignal to stop polling when aborted */
+  signal?: AbortSignal;
 }
 
 type EventCallback = (event: ContractEvent) => void;
@@ -60,6 +62,7 @@ export class ContractMonitor {
   private pollTimer?: ReturnType<typeof setTimeout>;
   private lastLedgerSample?: LedgerSample;
   private lastIntervalMs?: number;
+  private abortListener?: () => void; // #32: listen for signal abort
 
   constructor(networkOrConfig: Network | NetworkConfig) {
     const config = resolveNetworkConfig(networkOrConfig);
@@ -95,6 +98,13 @@ export class ContractMonitor {
     if (this.running) return;
     this.running = true;
     this.lastLedger = await this.resolveStartLedger();
+
+    // #32: Set up abort signal listener
+    if (this.options.signal) {
+      this.abortListener = () => this.stop();
+      this.options.signal.addEventListener("abort", this.abortListener);
+    }
+
     await this.schedulePoll();
   }
 
@@ -102,6 +112,11 @@ export class ContractMonitor {
   stop(): void {
     this.running = false;
     if (this.pollTimer) clearTimeout(this.pollTimer);
+    // #32: Clean up abort listener
+    if (this.options.signal && this.abortListener) {
+      this.options.signal.removeEventListener("abort", this.abortListener);
+      this.abortListener = undefined;
+    }
   }
 
   /**
