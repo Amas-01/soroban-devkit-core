@@ -1,6 +1,46 @@
 import { StrKey } from "@stellar/stellar-sdk";
-import { NetworkConfig } from "./types";
+import { NetworkConfig, ContractEvent, SimulationResult } from "./types";
 import { isNetwork } from "./types";
+
+/**
+ * Runtime shape guard for `ContractEvent`. Catches an accidental field
+ * rename/drop in a future refactor before it reaches a downstream consumer
+ * (e.g. `soroban-devkit-cli`'s formatters) as a silent `undefined`.
+ */
+export function isContractEvent(value: unknown): value is ContractEvent {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.ledger === "number" &&
+    typeof v.ledgerClosedAt === "string" &&
+    typeof v.contractId === "string" &&
+    typeof v.id === "string" &&
+    (v.type === "contract" || v.type === "system" || v.type === "diagnostic") &&
+    Array.isArray(v.topics) &&
+    typeof v.data === "string"
+  );
+}
+
+/**
+ * Runtime shape guard for `SimulationResult`. See `isContractEvent` for why
+ * this exists — same accidental-drift concern, for `ContractSimulator`'s
+ * output instead of `EventDecoder`'s.
+ */
+export function isSimulationResult(value: unknown): value is SimulationResult {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  const footprint = v.footprint as Record<string, unknown> | undefined;
+  const cost = v.cost as Record<string, unknown> | undefined;
+  return (
+    typeof v.success === "boolean" &&
+    typeof footprint === "object" &&
+    footprint !== null &&
+    typeof footprint.instructions === "number" &&
+    typeof cost === "object" &&
+    cost !== null &&
+    typeof cost.minResourceFee === "string"
+  );
+}
 
 /**
  * validation.ts
