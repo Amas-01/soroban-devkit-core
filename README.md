@@ -49,6 +49,13 @@ npm run build
 
 Requires Node.js >= 20.0.0 (matches `package.json`'s `engines` field and the real requirement of `@stellar/stellar-sdk` ^15.1.0, the version this project actually depends on).
 
+### Supported Node.js Versions
+
+| Version | Support         |
+| ------- | --------------- |
+| 20.x    | ✅ Tested in CI |
+| 22.x    | ✅ Tested in CI |
+
 **Supported `@stellar/stellar-sdk` version:** 15.x, from 15.1.0 up. `package.json` declares `^15.1.0` (`>=15.1.0 <16.0.0`), and the test suite runs against the 15.x release pinned in `package-lock.json`. Version 16 and later are outside that range and untested.
 
 ---

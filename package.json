@@ -2,6 +2,10 @@
   "name": "@soroban-devkit/core",
   "version": "0.1.0",
   "description": "Core TypeScript library for Soroban contract simulation, event decoding, monitoring, and binding generation",
+  "funding": {
+    "type": "individual",
+    "url": "https://drips.network/projects/soroban-devkit"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
@@ -12,6 +16,7 @@
     "lint": "eslint src/**/*.ts",
     "format": "prettier --write \"src/**/*.ts\"",
     "docs:api": "typedoc --out docs/api src/index.ts"
+    "format:check": "prettier --check \"src/**/*.ts\""
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^15.1.0"
