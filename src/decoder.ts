@@ -40,6 +40,46 @@ export class EventDecoder {
   }
 
   /**
+   * Summarize an event whose topics follow a named-field schema.
+   *
+   * Several Soroban contracts (e.g. the token contract's `transfer` event)
+   * encode events where `topics[0]` is the event name (a symbol) and
+   * `topics[1..]` carry structured fields alongside `data`. This opt-in
+   * helper zips a caller-supplied `topicSchema` — one label per topic after
+   * the first — against the decoded topics and data into a single plain
+   * object, so the caller doesn't have to do it manually.
+   *
+   * Callers not using this naming convention are unaffected; `decode` and
+   * `decodeMany` continue to work as before and return `decodedTopics`/
+   * `decodedData` separately.
+   *
+   * @param event - A raw `ContractEvent` (topics/data as base64 XDR strings).
+   * @param topicSchema - Names for `topics[1]`, `topics[2]`, … in order.
+   *   Must have exactly `topics.length - 1` entries.
+   * @returns A plain object with the event name under its own string key,
+   *   one entry per schema label (mapped to `decodedTopics[1..n]`), and
+   *   `data` mapped to `decodedData`.
+   *
+   * @example
+   * ```ts
+   * // token contract "transfer" event: topics = [name, from, to], data = amount
+   * decoder.summarize(event, ["from", "to"]);
+   * // => { transfer: "transfer", from: "GABC...", to: "GXYZ...", data: 1000000 }
+   * ```
+   */
+  summarize(event: ContractEvent, topicSchema: string[]): Record<string, unknown> {
+    const decoded = this.decode(event);
+    const topics = decoded.decodedTopics ?? [];
+    const eventName = topics[0];
+    const result: Record<string, unknown> = { [String(eventName)]: eventName };
+    for (let i = 0; i < topicSchema.length; i++) {
+      result[topicSchema[i]] = topics[i + 1];
+    }
+    result["data"] = decoded.decodedData;
+    return result;
+  }
+
+  /**
    * Decode an array of base64 XDR topic strings into plain values.
    * Returns "[decode error]" for any topic that cannot be decoded.
    *
