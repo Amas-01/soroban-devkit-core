@@ -17,7 +17,8 @@
     "format": "prettier --write \"src/**/*.ts\"",
     "docs:api": "typedoc --out docs/api src/index.ts",
     "format:check": "prettier --check \"src/**/*.ts\"",
-    "check:changelog": "node scripts/validate-changelog.js"
+    "check:changelog": "node scripts/validate-changelog.js",
+    "check:bindings": "npm run build && node scripts/check-generated-bindings.js"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^15.1.0"

@@ -300,6 +300,8 @@ soroban-devkit-core/
 
 ## Troubleshooting
 
+If you consume this library through `soroban-devkit-cli`, a `sdev doctor` diagnostic command (environment and network checks in one step) is tracked in that repository ([Raveu-lab/soroban-devkit-cli#25](https://github.com/Raveu-lab/soroban-devkit-cli/issues/25)). Once it ships, run it as your first troubleshooting step before working through the entries below.
+
 ### `Account not found` during simulation
 
 **Symptom:** `ContractSimulator.simulate()` throws or returns an error with the message `Account not found: <key>`.
