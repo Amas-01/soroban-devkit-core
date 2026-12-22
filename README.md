@@ -67,9 +67,9 @@ const encoder = new ArgEncoder();
 
 const result = await simulator.simulate(
   "CXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", // contract ID
-  "transfer",                                                        // method name
+  "transfer", // method name
   encoder.encodeArgs(["GABC...", "GXYZ...", "1000000"]),
-  "GXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"  // caller address
+  "GXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" // caller address
 );
 
 if (result.success) {
@@ -104,7 +104,7 @@ const decoder = new EventDecoder();
 const decoded = decoder.decode(rawEvent);
 
 console.log(decoded.decodedTopics); // ['transfer', 'GABC...', 'GXYZ...']
-console.log(decoded.decodedData);   // { amount: '1000000' }
+console.log(decoded.decodedData); // { amount: '1000000' }
 ```
 
 ### Monitor a contract in real-time
@@ -161,11 +161,11 @@ const args = encoder.encodeArgs(["GABC...", "1000000", true]);
 
 ### `ContractSimulator`
 
-| Method | Description |
-|--------|-------------|
-| `new ContractSimulator(network)` | Create a simulator for `mainnet`, `testnet`, `futurenet`, or `local` |
+| Method                                       | Description                                                                                                                                                                                     |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new ContractSimulator(network)`             | Create a simulator for `mainnet`, `testnet`, `futurenet`, or `local`                                                                                                                            |
 | `simulate(contractId, method, args, caller)` | Simulate a contract call and return a `SimulationResult` — on success, `returnValue` holds the invocation's decoded return value (same type mapping as `EventDecoder`), not just cost/footprint |
-| `simulateSequence(calls, options?)` | Simulate several independent calls in order; stops at the first failure unless `{ stopOnFailure: false }` |
+| `simulateSequence(calls, options?)`          | Simulate several independent calls in order; stops at the first failure unless `{ stopOnFailure: false }`                                                                                       |
 
 `latestLedger` on the result is the ledger sequence the RPC node reported for the simulation, useful when debugging stale state. It is `undefined` if no simulation response was received.
 
@@ -183,29 +183,29 @@ if (result.needsRestore) {
 
 ### `EventDecoder`
 
-| Method | Description |
-|--------|-------------|
-| `decode(event)` | Decode a single `ContractEvent` — populates `decodedTopics` and `decodedData` |
-| `decodeMany(events)` | Decode an array of events |
+| Method               | Description                                                                   |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `decode(event)`      | Decode a single `ContractEvent` — populates `decodedTopics` and `decodedData` |
+| `decodeMany(events)` | Decode an array of events                                                     |
 
 ### `ContractMonitor`
 
-| Method | Description |
-|--------|-------------|
-| `watch(options)` | Configure contract IDs, event filter, polling interval |
-| `on('event', cb)` | Register a callback for incoming events |
-| `on('error', cb)` | Register an error handler |
-| `start()` | Begin polling |
-| `stop()` | Stop polling |
+| Method            | Description                                            |
+| ----------------- | ------------------------------------------------------ |
+| `watch(options)`  | Configure contract IDs, event filter, polling interval |
+| `on('event', cb)` | Register a callback for incoming events                |
+| `on('error', cb)` | Register an error handler                              |
+| `start()`         | Begin polling                                          |
+| `stop()`          | Stop polling                                           |
 
 If `pollingIntervalMs` is omitted, the interval isn't a fixed guess — each poll cycle calibrates against real ledger close cadence (via `getLatestLedger()`), clamped to 2–30 seconds. Passing `pollingIntervalMs` explicitly always wins and skips calibration entirely.
 
 ### `BindingGenerator`
 
-| Method | Description |
-|--------|-------------|
-| `new BindingGenerator(options)` | Configure contract ID, output directory, network |
-| `generate()` | Fetch the contract spec and write TypeScript bindings to disk |
+| Method                          | Description                                                   |
+| ------------------------------- | ------------------------------------------------------------- |
+| `new BindingGenerator(options)` | Configure contract ID, output directory, network              |
+| `generate()`                    | Fetch the contract spec and write TypeScript bindings to disk |
 
 Generated calls automatically use `ArgEncoder`'s `$u32`/`$u64`/`$u128`/`$u256` hints for arguments the contract spec declares as unsigned — you don't need to wrap them yourself the way you would calling `ArgEncoder` directly.
 
@@ -213,10 +213,10 @@ The generated class is always named `GeneratedContract`, so no contract can turn
 
 ### `ArgEncoder`
 
-| Method | Description |
-|--------|-------------|
-| `encode(value)` | Encode a single plain value into an `xdr.ScVal`, inferring its type |
-| `encodeArgs(values)` | Encode an array of plain values, in order |
+| Method               | Description                                                         |
+| -------------------- | ------------------------------------------------------------------- |
+| `encode(value)`      | Encode a single plain value into an `xdr.ScVal`, inferring its type |
+| `encodeArgs(values)` | Encode an array of plain values, in order                           |
 
 Plain integers/digit strings always infer the signed variant (`scvI32`/`scvI128`) — there's no contract spec to tell `ArgEncoder` a parameter is actually `u32`/`u64`/`u128`/`u256`, which is common for ids/counts/thresholds. Calling such a function fails with a cryptic host VM trap, not a clear error. Force the unsigned variant explicitly with a single-key hint object instead:
 
@@ -224,19 +224,21 @@ Plain integers/digit strings always infer the signed variant (`scvI32`/`scvI128`
 encoder.encodeArgs([{ $u32: 0 }]); // scvU32, not scvI32
 encoder.encodeArgs([{ $u64: "18446744073709551615" }]); // scvU64, digit string for values beyond safe-integer range
 encoder.encodeArgs([{ $u128: "1000000000000000000000" }]); // scvU128
-encoder.encodeArgs([{ $u256: "115792089237316195423570985008687907853269984665640564039457584007913129639935" }]); // scvU256
+encoder.encodeArgs([
+  { $u256: "115792089237316195423570985008687907853269984665640564039457584007913129639935" },
+]); // scvU256
 ```
 
 ---
 
 ## Supported Networks
 
-| Network | RPC Endpoint |
-|---------|-------------|
-| `mainnet` | `https://mainnet.sorobanrpc.com` |
-| `testnet` | `https://soroban-testnet.stellar.org` |
-| `futurenet` | `https://rpc-futurenet.stellar.org` |
-| `local` | `http://localhost:8000/soroban/rpc` |
+| Network     | RPC Endpoint                          |
+| ----------- | ------------------------------------- |
+| `mainnet`   | `https://mainnet.sorobanrpc.com`      |
+| `testnet`   | `https://soroban-testnet.stellar.org` |
+| `futurenet` | `https://rpc-futurenet.stellar.org`   |
+| `local`     | `http://localhost:8000/soroban/rpc`   |
 
 Pass a `NetworkConfig` object instead of a network name to use a custom RPC endpoint (e.g. a paid provider), optionally with auth headers:
 
@@ -251,9 +253,15 @@ const simulator = new ContractSimulator({
 
 `ContractMonitor` accepts the same shape.
 
+> **#39: Live Network Reachability**
+>
+> The mainnet and futurenet RPC endpoints are verified as reachable in `tests/types.test.ts`'s live integration tests (run on every CI pipeline). This ensures that any silent changes to endpoint availability or authentication requirements are caught immediately, protecting your code from production surprises.
+
 ---
 
-## Project Structure
+## API Reference
+
+> **#41: Auto-generated API docs** are published to [GitHub Pages](https://raveu-lab.github.io/soroban-devkit-core/) on every push to `main`, generated from JSDoc comments via `npm run docs:api` using TypeDoc.
 
 ```
 soroban-devkit-core/
