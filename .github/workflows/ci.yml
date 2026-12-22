@@ -40,6 +40,9 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Type-check generated bindings with tsc --noEmit
+        run: npm run check:bindings
+
       - name: Upload coverage
         uses: codecov/codecov-action@v4
         if: matrix.node-version == '20.x'

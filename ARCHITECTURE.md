@@ -330,5 +330,6 @@ No framework dependencies. No build plugins. TypeScript compiled to CommonJS via
 - **Unit tests** — `EventDecoder` and `BindingGenerator` are tested with mocked XDR fixtures
 - **Integration tests** — `ContractSimulator` and `ContractMonitor` are tested against testnet using the contracts in `soroban-devkit-contract`
 - **No mocking of the Stellar SDK** — we test against real XDR to catch encoding regressions early
+- **Generated bindings compile check** — CI (`npm run check:bindings`) generates bindings for a known spec fixture and runs `tsc --noEmit` against the output, so the pipeline fails if `BindingGenerator` ever emits TypeScript that does not compile
 
 Test runner: Jest with `ts-jest`.
