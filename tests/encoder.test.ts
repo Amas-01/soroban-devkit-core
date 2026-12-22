@@ -236,6 +236,12 @@ describe("ArgEncoder", () => {
       ).toThrow(/u256/);
     });
 
+    it("rejects a malformed $u256 string with a message naming the hint and the bad value", () => {
+      expect(() => encoder.encode({ $u256: "not-a-number" })).toThrow(
+        'ArgEncoder: $u256 value must be an integer or digit string, got "not-a-number"'
+      );
+    });
+
     it("does not hijack an ordinary map whose only key happens to not match a hint", () => {
       const val = encoder.encode({ amount: 5 });
       expect(val.switch()).toBe(xdr.ScValType.scvMap());
@@ -332,6 +338,10 @@ describe("ArgEncoder", () => {
       expect(() => encoder.encode({ $i64: "-9223372036854775809" })).toThrow(/i64/);
     });
 
+    it("rejects a non-integer $i64 value with a message naming the hint", () => {
+      expect(() => encoder.encode({ $i64: 1.5 })).toThrow("ArgEncoder: $i64 value 1.5 is not an integer");
+    });
+
     it("encodes { $i256: n } as scvI256, including a negative value", () => {
       const val = encoder.encode({ $i256: "-1606938044258990275541962092341162602522202993782792835301383" });
       expect(val.switch()).toBe(xdr.ScValType.scvI256());
@@ -347,6 +357,12 @@ describe("ArgEncoder", () => {
 
     it("rejects an $i256 value outside the i256 range", () => {
       expect(() => encoder.encode({ $i256: (2n ** 255n).toString() })).toThrow(/i256/);
+    });
+
+    it("rejects a malformed $i256 string with a message naming the hint and the bad value", () => {
+      expect(() => encoder.encode({ $i256: "12abc" })).toThrow(
+        'ArgEncoder: $i256 value must be an integer or digit string, got "12abc"'
+      );
     });
 
     it("encodes { $timepoint: n } as scvTimepoint, not a bare integer", () => {
@@ -434,6 +450,12 @@ describe("ArgEncoder", () => {
 
     it("rejects a non-string $string value", () => {
       expect(() => encoder.encode({ $string: 5 })).toThrow(/\$string/);
+    });
+
+    it("rejects a null $string value with a message that shows what was passed", () => {
+      expect(() => encoder.encode({ $string: null })).toThrow(
+        "ArgEncoder: $string value must be a string, got null"
+      );
     });
   });
 
