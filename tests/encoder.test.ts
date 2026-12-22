@@ -98,6 +98,12 @@ describe("ArgEncoder", () => {
     expect(() => encoder.encode(underMin)).toThrow(/i128/);
   });
 
+  it("rejects a malformed { $i128: ... } value with an error that names the hint", () => {
+    // $i128 is not an escape-hatch hint (digit strings already infer i128), so
+    // this object is treated as a map whose key "$i128" is not a valid Symbol.
+    expect(() => encoder.encode({ $i128: "not-a-number" })).toThrow(/\$i128/);
+  });
+
   it("encodes a short alphanumeric string as a Symbol", () => {
     const val = encoder.encode("transfer");
     expect(val.switch()).toBe(xdr.ScValType.scvSymbol());
@@ -375,6 +381,12 @@ describe("ArgEncoder", () => {
     it("rejects a $timepoint above u64::MAX", () => {
       expect(() => encoder.encode({ $timepoint: "18446744073709551616" })).toThrow(/timepoint/);
     });
+
+    it("rejects a malformed $timepoint string with a message naming the hint and the bad value", () => {
+      expect(() => encoder.encode({ $timepoint: "yesterday" })).toThrow(
+        'ArgEncoder: $timepoint value must be an integer or digit string, got "yesterday"'
+      );
+    });
   });
 
   describe("forcing scvString over the default Symbol/String inference", () => {
@@ -485,6 +497,12 @@ describe("ArgEncoder", () => {
 
     it("rejects a byte array value outside 0-255", () => {
       expect(() => encoder.encode({ $bytes: [256] })).toThrow(/bytes/);
+    });
+
+    it("rejects a $bytes value that is neither a hex string nor a byte array", () => {
+      expect(() => encoder.encode({ $bytes: 123 })).toThrow(
+        "ArgEncoder: $bytes value must be a hex string or an array of bytes, got 123"
+      );
     });
   });
 });

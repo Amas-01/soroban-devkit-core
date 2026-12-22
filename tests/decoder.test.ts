@@ -1,5 +1,6 @@
 import { xdr, Address } from "@stellar/stellar-sdk";
 import { EventDecoder } from "../src/decoder";
+import { ArgEncoder } from "../src/encoder";
 import { ContractEvent } from "../src/types";
 import { isDecodedVoid, isDecodedNumber } from "../src/decoded-value";
 
@@ -369,6 +370,13 @@ describe("EventDecoder", () => {
       const event = makeEvent([], makeVoidXdr());
       const result = decoder.decode(event);
       expect(result).not.toBe(event);
+    });
+
+    it("round-trips a $u64 value encoded by ArgEncoder through EventDecoder", () => {
+      const encoded = new ArgEncoder().encode({ $u64: "18446744073709551615" }).toXDR("base64");
+      const result = decoder.decode(makeEvent([encoded], encoded));
+      expect(result.decodedTopics).toEqual(["18446744073709551615"]);
+      expect(result.decodedData).toBe("18446744073709551615");
     });
   });
 
