@@ -3,6 +3,7 @@ import * as os from "os";
 import * as path from "path";
 import * as ts from "typescript";
 import { xdr } from "@stellar/stellar-sdk";
+import { Client } from "@stellar/stellar-sdk/contract";
 import { BindingGenerator } from "../src/bindings";
 import { Network } from "../src/types";
 
@@ -963,4 +964,57 @@ describe("BindingGenerator reserved-word names (issue #119)", () => {
 
     expect(typeErrors(content)).toEqual([]);
   }, 30000);
+});
+
+describe("BindingGenerator.preview (issue #53)", () => {
+  const CONTRACT_ID = "CB5YCY5CYLNO3PTH3OXQKKT6XFXTSNIOYSC5B65XE4ZZE6MVIWGD2LNH";
+
+  function makeGenerator(outputDir: string): BindingGenerator {
+    return new BindingGenerator({ contractId: CONTRACT_ID, outputDir, network: "testnet" });
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("returns exactly the string generate() would write, without touching the filesystem", async () => {
+    // Run preview()'s real body: stub only the network touchpoint
+    // (stellar-sdk's Client.from, whose class object is shared with the
+    // module under test) and the fs calls, then assert the fs ones never
+    // fire — that's the dry-run guarantee.
+    jest.spyOn(Client, "from").mockResolvedValue({ spec: { funcs: () => [] } } as never);
+    const writeFileSync = jest.spyOn(fs, "writeFileSync").mockImplementation(() => undefined);
+    const mkdirSync = jest.spyOn(fs, "mkdirSync").mockImplementation(() => undefined as never);
+
+    const generator = makeGenerator("/tmp/does-not-matter-preview");
+    const previewed = await generator.preview();
+
+    expect(typeof previewed).toBe("string");
+    expect(previewed).toContain(`CONTRACT_ID = "${CONTRACT_ID}"`);
+    // Byte-for-byte the same source generate() derives its write from:
+    // generate() is exactly preview() + write().
+    expect(previewed).toBe(generator.buildBindings(CONTRACT_ID, []));
+    expect(writeFileSync).not.toHaveBeenCalled();
+    expect(mkdirSync).not.toHaveBeenCalled();
+  });
+
+  it("generate() returns exactly the string preview() produced, and writes that same string to outputPath()", async () => {
+    const preview = jest
+      .spyOn(BindingGenerator.prototype, "preview")
+      .mockResolvedValue("// previewed bindings source");
+    const writeFileSync = jest.spyOn(fs, "writeFileSync").mockImplementation(() => undefined);
+    jest.spyOn(fs, "existsSync").mockReturnValue(true);
+
+    const generator = makeGenerator("/tmp/does-not-matter-generate");
+    const returned = await generator.generate();
+
+    expect(returned).toBe("// previewed bindings source");
+    expect(preview).toHaveBeenCalledTimes(1);
+    // Existing write-to-disk behavior is unchanged: one write, to the same
+    // path as before, carrying exactly the previewed content.
+    expect(writeFileSync).toHaveBeenCalledTimes(1);
+    expect(writeFileSync).toHaveBeenCalledWith(
+      generator.outputPath(),
+      "// previewed bindings source",
+      "utf-8"
+    );
+  });
 });

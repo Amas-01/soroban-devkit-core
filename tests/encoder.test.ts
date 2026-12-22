@@ -407,6 +407,33 @@ describe("ArgEncoder", () => {
         'ArgEncoder: $timepoint value must be an integer or digit string, got "yesterday"'
       );
     });
+
+    // Dedicated minimum-boundary tests (issue #48): each signed width's
+    // exact most-negative representable value is encoded through its own
+    // path and decoded back to the identical string, where the two's-
+    // complement part-splitting in the i64/i128/i256 encoders is most
+    // likely to break. i128 has no hint of its own — a digit string already
+    // infers i128 — so its boundary goes through inference.
+    it("round-trips exactly i64::MIN through the $i64 hint as its own dedicated boundary", () => {
+      const min = (-(2n ** 63n)).toString(); // -9223372036854775808
+      const val = encoder.encode({ $i64: min });
+      expect(val.switch()).toBe(xdr.ScValType.scvI64());
+      expect(roundTrip(val)).toBe(min);
+    });
+
+    it("round-trips exactly i128::MIN through the inference path, since no $i128 hint exists", () => {
+      const min = (-(2n ** 127n)).toString();
+      const val = encoder.encode(min);
+      expect(val.switch()).toBe(xdr.ScValType.scvI128());
+      expect(roundTrip(val)).toBe(min);
+    });
+
+    it("round-trips exactly i256::MIN through the $i256 hint as its own dedicated boundary", () => {
+      const min = (-(2n ** 255n)).toString();
+      const val = encoder.encode({ $i256: min });
+      expect(val.switch()).toBe(xdr.ScValType.scvI256());
+      expect(roundTrip(val)).toBe(min);
+    });
   });
 
   describe("forcing scvString over the default Symbol/String inference", () => {

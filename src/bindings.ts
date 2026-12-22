@@ -143,6 +143,8 @@ export type ScSpecEntry = xdr.ScSpecUdtStructV0 | xdr.ScSpecUdtUnionV0;
  * });
  * await gen.generate();
  * // Writes: ./generated/CXXXXXX_bindings.ts
+ * await gen.preview();
+ * // Returns the same generated source as a string, writing nothing.
  * ```
  */
 export class BindingGenerator {
@@ -157,6 +159,22 @@ export class BindingGenerator {
    * Fetch the contract's spec from the network and generate TypeScript bindings.
    */
   async generate(): Promise<string> {
+    const content = await this.preview();
+    this.write(content);
+    return content;
+  }
+
+  /**
+   * Fetch the contract's spec from the network and return the generated
+   * TypeScript source without writing anything to disk — a `--dry-run`
+   * style preview for callers (including a future CLI flag) that want to
+   * see the exact output before a file lands anywhere.
+   *
+   * `generate()` is exactly this method plus `write()`, so the string
+   * previewed here is byte-for-byte the file `generate()` would have
+   * written to `outputPath()`.
+   */
+  async preview(): Promise<string> {
     const config = resolveNetworkConfig(this.options.network);
     const client = await Client.from({
       contractId: this.options.contractId,
@@ -165,9 +183,7 @@ export class BindingGenerator {
       allowHttp: config.network === "local",
     });
 
-    const content = this.buildBindings(this.options.contractId, client.spec.funcs());
-    this.write(content);
-    return content;
+    return this.buildBindings(this.options.contractId, client.spec.funcs());
   }
 
   /**
