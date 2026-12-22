@@ -82,7 +82,40 @@ export class ContractMonitor {
 
   /** Register a callback for incoming events. Returns `this` for chaining. */
   on(event: "event", callback: EventCallback): this;
-  /** Register a callback for errors. Returns `this` for chaining. */
+  /**
+   * Register a callback for errors. Returns `this` for chaining.
+   *
+   * The callback receives a standard `Error` object. The `error` event is
+   * emitted in three situations:
+   *
+   * 1. **Poll interval calibration fails** — `resolvePollingIntervalMs()`
+   *    throws (e.g. the RPC `getHealth()` call fails). `error.message`
+   *    contains the RPC error or network message. Polling continues with
+   *    the default 5 000 ms fallback interval.
+   *
+   * 2. **Event fetch fails** — `fetchAndEmitEvents()` throws (e.g. the
+   *    `getEvents()` RPC call fails or the network is unreachable).
+   *    `error.message` contains the RPC or network error message.
+   *    Polling continues on the next tick.
+   *
+   * 3. **Per-event processing fails** — decoding or an `event` callback
+   *    throws for one event in a batch. `error.message` describes that
+   *    individual failure; the remaining events in the batch are still
+   *    delivered.
+   *
+   * In all cases the payload is a plain `Error` with only `message` and
+   * `stack` set — there is no `.cause` or custom subclass. When the
+   * underlying thrown value is not already an `Error` (e.g. a plain
+   * `{ code, message }` object from the Stellar SDK), `extractErrorMessage`
+   * extracts its `.message` string into the `Error` before emitting.
+   *
+   * @example
+   * ```ts
+   * monitor.on("error", (err: Error) => {
+   *   console.error("ContractMonitor error:", err.message);
+   * });
+   * ```
+   */
   on(event: "error", callback: ErrorCallback): this;
   on(event: "event" | "error", callback: EventCallback | ErrorCallback): this {
     if (event === "event") {
