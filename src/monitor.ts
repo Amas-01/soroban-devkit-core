@@ -50,6 +50,13 @@ const MAX_POLL_MS = 30000;
  *   .on("error", console.error);
  * await monitor.start();
  * ```
+ *
+ * Common pitfalls:
+ * - An unknown network name throws at construction (`Unknown network "..."`); pass a valid name or a full `NetworkConfig`.
+ * - `watch()` replaces the whole options object rather than merging, so call it once with every option.
+ * - Omitting `contractIds` watches every contract on the network, not none.
+ * - `start()` is async; `await` it so start-up failures reach your `try`/`catch` instead of an unhandled rejection.
+ * - Errors are delivered only to `on("error")` callbacks; with none registered they are silently dropped.
  */
 export class ContractMonitor {
   private readonly server: rpc.Server;
