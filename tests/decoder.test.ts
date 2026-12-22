@@ -440,6 +440,13 @@ describe("EventDecoder — additional edge cases", () => {
     expect(decoder.decode(event).decodedData).toEqual([]);
   });
 
+  // Issue #61 — explicit empty ScMap decodes to an empty object, not undefined
+  it("decodes an empty map as an empty object", () => {
+    const map = xdr.ScVal.scvMap([]).toXDR("base64");
+    const event = makeEvent([], map);
+    expect(decoder.decode(event).decodedData).toEqual({});
+  });
+
   it("decodes a nested map with mixed value types", () => {
     const map = makeMapXdr([
       ["count", xdr.ScVal.scvU32(5)],
@@ -508,6 +515,16 @@ describe("EventDecoder — ArgEncoder round trips", () => {
     const result = new EventDecoder().decode(makeEvent([encoded], encoded));
     expect(result.decodedTopics).toEqual(["86400"]);
     expect(result.decodedData).toBe("86400");
+  });
+
+  // Issue #77 — full encode-then-decode round-trip for a $u256 value
+  it("round-trips a $u256 value encoded by ArgEncoder through EventDecoder", () => {
+    const u256max =
+      "115792089237316195423570985008687907853269984665640564039457584007913129639935";
+    const encoded = new ArgEncoder().encode({ $u256: u256max }).toXDR("base64");
+    const result = new EventDecoder().decode(makeEvent([encoded], encoded));
+    expect(result.decodedTopics).toEqual([u256max]);
+    expect(result.decodedData).toBe(u256max);
   });
 });
 
