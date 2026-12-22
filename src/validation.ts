@@ -1,4 +1,6 @@
 import { StrKey } from "@stellar/stellar-sdk";
+import { NetworkConfig } from "./types";
+import { isNetwork } from "./types";
 
 /**
  * validation.ts
@@ -24,4 +26,50 @@ import { StrKey } from "@stellar/stellar-sdk";
 export function isValidContractId(value: string): boolean {
   if (typeof value !== "string") return false;
   return StrKey.isValidContract(value);
+}
+
+/**
+ * Validate a custom `NetworkConfig` and return a list of human-readable
+ * error messages. Returns an empty array when the config is valid.
+ *
+ * Mirrors the `validateConfig` pattern from `soroban-devkit-cli` so the CLI
+ * can eventually import this helper instead of maintaining its own copy.
+ *
+ * Checks performed:
+ * - `rpcUrl` must be a parseable URL with an `http:` or `https:` protocol.
+ * - `networkPassphrase` must be a non-empty string.
+ * - `network`, when present, must be one of the four known `Network` values.
+ *
+ * @example
+ * ```ts
+ * const errors = validateNetworkConfig(myConfig);
+ * if (errors.length > 0) throw new Error(errors.join("\n"));
+ * ```
+ */
+export function validateNetworkConfig(config: NetworkConfig): string[] {
+  const errors: string[] = [];
+
+  // Validate rpcUrl
+  try {
+    const url = new URL(config.rpcUrl);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      errors.push(`rpcUrl must use http or https protocol, got "${url.protocol}".`);
+    }
+  } catch {
+    errors.push(`rpcUrl is not a valid URL: "${config.rpcUrl}".`);
+  }
+
+  // Validate networkPassphrase
+  if (typeof config.networkPassphrase !== "string" || config.networkPassphrase.trim().length === 0) {
+    errors.push("networkPassphrase must be a non-empty string.");
+  }
+
+  // Validate network field when set
+  if (config.network !== undefined && !isNetwork(config.network)) {
+    errors.push(
+      `network must be one of "mainnet", "testnet", "futurenet", or "local", got "${config.network}".`
+    );
+  }
+
+  return errors;
 }
