@@ -99,6 +99,13 @@ const HEX_PATTERN = /^[0-9a-fA-F]+$/;
  * encoder.encode("upgrade_treasury");             // scvSymbol — wrong for a String param, traps at call time
  * encoder.encode({ $string: "upgrade_treasury" }); // scvString — correct
  * ```
+ *
+ * Common pitfalls:
+ * - Passing `undefined` for an optional argument throws; pass `null` for `Option::None`.
+ * - A hex string infers Symbol or String, not Bytes; wrap it as `{ $bytes: "..." }`.
+ * - Short identifier-like strings infer Symbol, and digit strings infer i128; use `{ $string: ... }` for a String param.
+ * - Plain numbers infer i32; use `$u32`/`$u64`/`$u128`/`$u256` etc. for unsigned or wider params.
+ * - `encodeArgs` is positional: every argument must be supplied in order, since skipping one shifts the rest.
  */
 export class ArgEncoder {
   /**
