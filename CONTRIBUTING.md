@@ -141,6 +141,14 @@ npm run format
 - Reference the issue number in the PR title: `fix: handle scvU256 in EventDecoder (#42)`
 - Keep PRs focused — no unrelated changes
 
+### CHANGELOG entries
+
+Every PR that changes behavior needs a `CHANGELOG.md` entry under `## Unreleased`, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) style. A good entry states the real impact, not just the mechanical change — here's a real example from this file:
+
+> `isValidContractId()` — checks a string against Stellar's real strkey rules for a `C...` contract ID (length, base32 alphabet, version byte, checksum) via `StrKey.isValidContract`. Added after reviewing an external CLI PR whose example config used two 56-character, `C`-prefixed placeholders that are not valid strkeys (base32 excludes `0`/`1`/`8`/`9`, and even an all-valid-alphabet string can still fail the checksum) — nothing in this library or the CLI's own `sdev config validate` could have caught that, since the existing shape check only confirms a value is a string.
+
+What makes it good: it says *why* the change matters (a real bug it would have caught) rather than only describing the mechanical addition.
+
 ---
 
 ## Questions

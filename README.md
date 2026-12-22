@@ -112,6 +112,10 @@ const decoded = decoder.decode(rawEvent);
 
 console.log(decoded.decodedTopics); // ['transfer', 'GABC...', 'GXYZ...']
 console.log(decoded.decodedData); // { amount: '1000000' }
+
+// Decoding a batch of events (what ContractMonitor uses internally):
+const decodedEvents = decoder.decodeMany(rawEvents);
+decodedEvents.forEach((e) => console.log(e.decodedTopics, e.decodedData));
 ```
 
 ### Monitor a contract in real-time

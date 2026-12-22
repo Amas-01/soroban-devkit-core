@@ -1,4 +1,7 @@
-import { isValidContractId, validateNetworkConfig } from "../src/validation";
+import { isValidContractId, validateNetworkConfig, isContractEvent, isSimulationResult } from "../src/validation";
+import { ContractSimulator } from "../src/simulator";
+import { EventDecoder } from "../src/decoder";
+import { ArgEncoder } from "../src/encoder";
 
 describe("isValidContractId", () => {
   it("accepts a real deployed contract ID", () => {
@@ -104,5 +107,40 @@ describe("validateNetworkConfig", () => {
       networkPassphrase: "",
     });
     expect(errors.length).toBe(3);
+  });
+});
+
+describe("isSimulationResult", () => {
+  it("accepts real ContractSimulator.simulate() output against live testnet", async () => {
+    // Same live token deployment/holder used by simulator.test.ts.
+    const token = "CCIHBZTH725SORDJYCH74HKP7GSSC52S6JT3BNH2JEQDLAKY5UXUSXST";
+    const holder = "GC3BJ52UL6CBAJBSZRX5DIPHXUW6OGJFVWMQKV3GLBMXHEZ66BWLXZN6";
+    const sim = new ContractSimulator("testnet");
+    const result = await sim.simulate(token, "balance", new ArgEncoder().encodeArgs([holder]), holder);
+    expect(isSimulationResult(result)).toBe(true);
+  }, 15000);
+
+  it("rejects an unrelated shape", () => {
+    expect(isSimulationResult({ foo: "bar" })).toBe(false);
+  });
+});
+
+describe("isContractEvent", () => {
+  it("accepts real EventDecoder.decode() output", () => {
+    const decoder = new EventDecoder();
+    const decoded = decoder.decode({
+      ledger: 12345,
+      ledgerClosedAt: new Date().toISOString(),
+      contractId: "CCIHBZTH725SORDJYCH74HKP7GSSC52S6JT3BNH2JEQDLAKY5UXUSXST",
+      id: "0000012345-0000000001",
+      type: "contract",
+      topics: [],
+      data: "AAAAAA==",
+    });
+    expect(isContractEvent(decoded)).toBe(true);
+  });
+
+  it("rejects an unrelated shape", () => {
+    expect(isContractEvent({ foo: "bar" })).toBe(false);
   });
 });
