@@ -57,6 +57,26 @@ export const NETWORK_CONFIGS: Record<Network, NetworkConfig> = Object.freeze({
 });
 
 /**
+ * Returns true if `value` is one of the four known network names.
+ *
+ * Useful as a type guard before passing an arbitrary string to APIs that
+ * expect a `Network` — avoids duplicating ad-hoc checks against
+ * `NETWORK_CONFIGS` keys at every call site.
+ *
+ * @example
+ * ```ts
+ * if (isNetwork(input)) {
+ *   const config = NETWORK_CONFIGS[input]; // typed as NetworkConfig
+ * }
+ * ```
+ */
+export function isNetwork(value: unknown): value is Network {
+  return (
+    value === "mainnet" || value === "testnet" || value === "futurenet" || value === "local"
+  );
+}
+
+/**
  * Resolve a network name to its pre-configured settings, or return a custom
  * config unchanged. Throws for an unknown name, which plain JavaScript callers
  * and unchecked input can pass despite the `Network` type.

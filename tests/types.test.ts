@@ -1,7 +1,7 @@
 import * as path from "path";
 import * as ts from "typescript";
 import { rpc } from "@stellar/stellar-sdk";
-import { NETWORK_CONFIGS, Network } from "../src/types";
+import { NETWORK_CONFIGS, Network, isNetwork } from "../src/types";
 import { EXPECTED_NETWORKS } from "./network-type-drift";
 
 describe("NETWORK_CONFIGS", () => {
@@ -99,4 +99,39 @@ describe("Network type and NETWORK_CONFIGS stay in sync (issue #120)", () => {
       .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
     expect(errors).toEqual([]);
   }, 30000);
+});
+
+describe("isNetwork", () => {
+  it("returns true for all four known network names", () => {
+    expect(isNetwork("mainnet")).toBe(true);
+    expect(isNetwork("testnet")).toBe(true);
+    expect(isNetwork("futurenet")).toBe(true);
+    expect(isNetwork("local")).toBe(true);
+  });
+
+  it("returns false for an unknown string", () => {
+    expect(isNetwork("devnet")).toBe(false);
+    expect(isNetwork("staging")).toBe(false);
+  });
+
+  it("returns false for an empty string", () => {
+    expect(isNetwork("")).toBe(false);
+  });
+
+  it("returns false for non-string values", () => {
+    expect(isNetwork(undefined)).toBe(false);
+    expect(isNetwork(null)).toBe(false);
+    expect(isNetwork(42)).toBe(false);
+    expect(isNetwork({})).toBe(false);
+  });
+
+  it("narrows the type to Network inside the truthy branch", () => {
+    const value: unknown = "testnet";
+    if (isNetwork(value)) {
+      // TypeScript should accept `value` as `Network` here — a compile
+      // error means the type guard signature is broken.
+      const config = NETWORK_CONFIGS[value];
+      expect(config).toBeDefined();
+    }
+  });
 });

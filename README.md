@@ -298,6 +298,26 @@ soroban-devkit-core/
 
 ---
 
+## Troubleshooting
+
+### `Account not found` during simulation
+
+**Symptom:** `ContractSimulator.simulate()` throws or returns an error with the message `Account not found: <key>`.
+
+**Real cause:** The source account used to build the simulation transaction doesn't exist on the network — it has never been funded. The Stellar RPC requires an on-chain sequence number for the source account even during simulation (no actual transaction is submitted), so an unfunded account causes this error.
+
+**Fix:** Fund the account before simulating. On testnet, use Friendbot:
+
+```
+https://friendbot.stellar.org?addr=<your-account-public-key>
+```
+
+On mainnet you must transfer at least the base reserve (currently 0.5 XLM × 2 = 1 XLM) to the account from an already-funded address.
+
+> **Note:** A previous bug in `ContractSimulator` caused unrelated errors (a bad RPC URL, a DNS failure, a timeout) to be reported as "Account not found" instead of the actual network error. This was fixed in a prior release — `fetchSequenceNumber` now probes `getHealth()` to distinguish a genuinely missing account from an unreachable RPC, so the error message you see is accurate.
+
+---
+
 ## Contributing
 
 This project is open source and welcomes contributions from the Stellar developer community.

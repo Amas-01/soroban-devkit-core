@@ -1,4 +1,4 @@
-import { isValidContractId } from "../src/validation";
+import { isValidContractId, validateNetworkConfig } from "../src/validation";
 
 describe("isValidContractId", () => {
   it("accepts a real deployed contract ID", () => {
@@ -42,5 +42,67 @@ describe("isValidContractId", () => {
   it("rejects undefined and non-string input without throwing", () => {
     expect(isValidContractId(undefined as unknown as string)).toBe(false);
     expect(isValidContractId(123 as unknown as string)).toBe(false);
+  });
+});
+
+describe("validateNetworkConfig", () => {
+  const validConfig = {
+    network: "testnet" as const,
+    rpcUrl: "https://soroban-testnet.stellar.org",
+    networkPassphrase: "Test SDF Network ; September 2015",
+  };
+
+  it("returns an empty array for a valid config", () => {
+    expect(validateNetworkConfig(validConfig)).toEqual([]);
+  });
+
+  it("returns an error when rpcUrl is not a valid URL", () => {
+    const errors = validateNetworkConfig({ ...validConfig, rpcUrl: "not-a-url" });
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]).toMatch(/rpcUrl/);
+  });
+
+  it("returns an error when rpcUrl uses a non-http protocol", () => {
+    const errors = validateNetworkConfig({ ...validConfig, rpcUrl: "ftp://example.com/rpc" });
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]).toMatch(/rpcUrl/);
+  });
+
+  it("accepts an http rpcUrl (for local network)", () => {
+    const errors = validateNetworkConfig({
+      ...validConfig,
+      rpcUrl: "http://localhost:8000/soroban/rpc",
+    });
+    expect(errors).toEqual([]);
+  });
+
+  it("returns an error when networkPassphrase is empty", () => {
+    const errors = validateNetworkConfig({ ...validConfig, networkPassphrase: "" });
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]).toMatch(/networkPassphrase/);
+  });
+
+  it("returns an error when networkPassphrase is whitespace only", () => {
+    const errors = validateNetworkConfig({ ...validConfig, networkPassphrase: "   " });
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]).toMatch(/networkPassphrase/);
+  });
+
+  it("returns an error when network is an unknown value", () => {
+    const errors = validateNetworkConfig({
+      ...validConfig,
+      network: "staging" as never,
+    });
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]).toMatch(/network/);
+  });
+
+  it("accumulates errors for multiple invalid fields", () => {
+    const errors = validateNetworkConfig({
+      network: "staging" as never,
+      rpcUrl: "not-a-url",
+      networkPassphrase: "",
+    });
+    expect(errors.length).toBe(3);
   });
 });
