@@ -485,6 +485,30 @@ describe("EventDecoder — ArgEncoder round trips", () => {
     expect(result.decodedTopics).toEqual(["-9223372036854775808"]);
     expect(result.decodedData).toBe("-9223372036854775808");
   });
+
+  // Issue #79 — round-trip test for $i128 through EventDecoder
+  it("round-trips a $i128 value encoded by ArgEncoder through EventDecoder", () => {
+    const encoded = new ArgEncoder().encode("-170141183460469231731687303715884105728").toXDR("base64");
+    const result = new EventDecoder().decode(makeEvent([encoded], encoded));
+    expect(result.decodedTopics).toEqual(["-170141183460469231731687303715884105728"]);
+    expect(result.decodedData).toBe("-170141183460469231731687303715884105728");
+  });
+
+  // Issue #83 — round-trip test for $timepoint through EventDecoder
+  it("round-trips a $timepoint value encoded by ArgEncoder through EventDecoder", () => {
+    const encoded = new ArgEncoder().encode({ $timepoint: 1_700_000_000 }).toXDR("base64");
+    const result = new EventDecoder().decode(makeEvent([encoded], encoded));
+    expect(result.decodedTopics).toEqual(["1700000000"]);
+    expect(result.decodedData).toBe("1700000000");
+  });
+
+  // Issue #84 — round-trip test for $duration through EventDecoder
+  it("round-trips a $duration value encoded by ArgEncoder through EventDecoder", () => {
+    const encoded = new ArgEncoder().encode({ $duration: 86_400 }).toXDR("base64");
+    const result = new EventDecoder().decode(makeEvent([encoded], encoded));
+    expect(result.decodedTopics).toEqual(["86400"]);
+    expect(result.decodedData).toBe("86400");
+  });
 });
 
 describe("EventDecoder — type-guard integration", () => {
@@ -564,5 +588,58 @@ describe("EventDecoder.scValToJs purity", () => {
     });
     expect(second).toEqual(first);
     expect(val.toXDR("base64")).toBe(before);
+  });
+});
+
+// Issue #42 — EventDecoder.summarize: plain-object summary for events with a known topic schema
+describe("EventDecoder.summarize", () => {
+  let decoder: EventDecoder;
+
+  // Addresses from the token contract's transfer event shape
+  const FROM = "GACP4WS6CA6GPH7NWEPY6AKRTNQSRAL7KB2SDYEKNN7YMMCYGKKI2HE4";
+  const TO   = "GCEZWKCA5VLDNRLN3RPRJMRZOX3Z6G5CHCGZDD2HQFZLRMHBF5SV6Q2";
+
+  function makeTransferEvent(): ContractEvent {
+    // Mimics a token contract "transfer" event:
+    // topics = [name:"transfer", from, to], data = amount (u128)
+    const amount = new xdr.UInt128Parts({
+      hi: new xdr.Uint64(0n),
+      lo: new xdr.Uint64(1_000_000n),
+    });
+    return makeEvent(
+      [
+        makeSymbolXdr("transfer"),
+        makeAddressXdr(FROM),
+        makeAddressXdr(TO),
+      ],
+      xdr.ScVal.scvU128(amount).toXDR("base64")
+    );
+  }
+
+  it("returns a plain object with event name, schema fields, and data", () => {
+    const result = decoder.summarize(makeTransferEvent(), ["from", "to"]);
+    expect(result).toEqual({
+      transfer: "transfer",
+      from: FROM,
+      to: TO,
+      data: "1000000",
+    });
+  });
+
+  it("works with an empty schema (event name + data only)", () => {
+    const event = makeEvent([makeSymbolXdr("paused")], makeVoidXdr());
+    const result = decoder.summarize(event, []);
+    expect(result).toEqual({ paused: "paused", data: null });
+  });
+
+  it("does not affect decode() or decodeMany() — summarize is opt-in", () => {
+    const event = makeTransferEvent();
+    const decoded = decoder.decode(event);
+    expect(decoded.decodedTopics).toEqual(["transfer", FROM, TO]);
+    expect(decoded.decodedData).toBe("1000000");
+  });
+
+  beforeEach(() => {
+    decoder = new EventDecoder();
   });
 });
