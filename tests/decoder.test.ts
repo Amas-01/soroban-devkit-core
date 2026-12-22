@@ -526,6 +526,14 @@ describe("EventDecoder — ArgEncoder round trips", () => {
     expect(result.decodedTopics).toEqual([u256max]);
     expect(result.decodedData).toBe(u256max);
   });
+
+  it("round-trips a $bytes value encoded by ArgEncoder through EventDecoder", () => {
+    const hash = "ab".repeat(32);
+    const encoded = new ArgEncoder().encode({ $bytes: hash }).toXDR("base64");
+    const result = new EventDecoder().decode(makeEvent([encoded], encoded));
+    expect(result.decodedTopics).toEqual([hash]);
+    expect(result.decodedData).toBe(hash);
+  });
 });
 
 describe("EventDecoder — type-guard integration", () => {
